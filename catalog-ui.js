@@ -676,11 +676,14 @@ window.sofievkaCatalogUIReady = (async function () {
       window.sofievkaRegisterScopedProducts?.(currentProducts);
       productRoot.classList.remove("is-loading");
       productRoot.removeAttribute("aria-busy");
+      const cataloguePreparing = Number(window.sofievkaCatalogSnapshot?.totalProducts) === 0;
       productRoot.innerHTML = currentProducts.length
         ? currentProducts.map(productCard).join("")
         : total === 0 && hasIndexableFilters(filters)
           ? `<div class="catalog-empty"><span aria-hidden="true">0</span><h2>Товарів за цими параметрами немає</h2><p>Змініть один із фільтрів або скиньте вибір.</p><button class="button button--secondary" type="button" data-filter-clear>Скинути фільтри</button></div>`
-          : `<div class="catalog-empty"><span aria-hidden="true">0</span><h2>Товарів у цьому розділі поки немає</h2><p>Перейдіть до іншого розділу каталогу.</p><a class="button button--secondary" href="/catalog">Увесь каталог</a></div>`;
+          : cataloguePreparing
+            ? `<div class="catalog-empty"><span aria-hidden="true">0</span><h2>Каталог готується до публікації</h2><p>Позиції з’являтимуться поступово. Потрібне обладнання вже зараз — допоможемо з підбором.</p><a class="button button--secondary" href="/contact">Зв’язатися з менеджером</a></div>`
+            : `<div class="catalog-empty"><span aria-hidden="true">0</span><h2>Товарів у цьому розділі поки немає</h2><p>Перейдіть до іншого розділу каталогу.</p><a class="button button--secondary" href="/catalog">Увесь каталог</a></div>`;
       trackProductImages(productRoot);
       updateCounters();
     };
@@ -859,6 +862,7 @@ window.sofievkaCatalogUIReady = (async function () {
     const renderResults = () => {
       const baseProducts = scopeProducts(ctx);
       const results = filteredProducts(baseProducts, filters);
+      const cataloguePreparing = Number(window.sofievkaCatalogSnapshot?.totalProducts) === 0;
       if (filters.sort === "price-asc") results.sort((a, b) => catalog.compareProductsByPrice(a, b, "asc"));
       if (filters.sort === "price-desc") results.sort((a, b) => catalog.compareProductsByPrice(a, b, "desc"));
       const pricesKnown = filteredProducts(baseProducts, filters, "price").some(hasPrice);
@@ -866,7 +870,9 @@ window.sofievkaCatalogUIReady = (async function () {
       productRoot.classList.remove("is-loading");
       productRoot.innerHTML = results.length ? results.slice(0, state.visibleCount).map(productCard).join("") : baseProducts.length
         ? `<div class="catalog-empty"><span aria-hidden="true">0</span><h2>Товарів за цими параметрами немає</h2><p>Змініть один із фільтрів або скиньте вибір.</p><button class="button button--secondary" type="button" data-filter-clear>Скинути фільтри</button></div>`
-        : `<div class="catalog-empty"><span aria-hidden="true">0</span><h2>Товарів у цьому розділі поки немає</h2><p>Перейдіть до іншого розділу каталогу.</p><a class="button button--secondary" href="/catalog">Увесь каталог</a></div>`;
+        : cataloguePreparing
+          ? `<div class="catalog-empty"><span aria-hidden="true">0</span><h2>Каталог готується до публікації</h2><p>Позиції з’являтимуться поступово. Потрібне обладнання вже зараз — допоможемо з підбором.</p><a class="button button--secondary" href="/contact">Зв’язатися з менеджером</a></div>`
+          : `<div class="catalog-empty"><span aria-hidden="true">0</span><h2>Товарів у цьому розділі поки немає</h2><p>Перейдіть до іншого розділу каталогу.</p><a class="button button--secondary" href="/catalog">Увесь каталог</a></div>`;
       trackProductImages(productRoot);
       document.querySelectorAll("[data-result-count]").forEach(element => { element.textContent = String(results.length); });
       document.querySelectorAll("[data-drawer-count]").forEach(element => { element.textContent = countLabel(results.length); });

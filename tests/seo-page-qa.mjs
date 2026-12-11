@@ -188,6 +188,14 @@ assert.equal((await resolve({ kind: "brand", slug: "none" })).missing, true);
 assert.equal((await resolve({ kind: "brand", slug: "wilo" })).page.robots, "index,follow");
 assert.equal((await resolve({ kind: "brand", slug: "ghost" })).page.robots, "noindex,follow", "a brand without products stays out of the index");
 
+// The production visibility policy can hide every legacy product without deleting catalogue data.
+assert.equal((await resolvePage({ kind: "product", slug: "kotel-1", origin, rpc: rpcWith({ get_catalog_product_by_slug: () => ({ product }) }), allowedProductIds: [] })).missing, true);
+const hiddenCategory = await resolvePage({ kind: "catalog", path: "heating/boilers", origin, rpc: rpcWith({}), allowedProductIds: [] });
+assert.equal(hiddenCategory.page.robots, "noindex,follow");
+assert.doesNotMatch(hiddenCategory.page.body, /Котел 1/);
+const openedProduct = await resolvePage({ kind: "product", slug: "kotel-1", origin, rpc: rpcWith({ get_catalog_product_by_slug: () => ({ product }) }), allowedProductIds: ["P-1"] });
+assert.ok(openedProduct.page);
+
 // All known aliases follow live category IDs, while a path that is canonical today still serves a page.
 const legacyInRouting = Object.entries(legacyCatalogRouting.legacyCategoryPaths);
 const relocated = [...new Set(legacyInRouting.map(([, id]) => id))].map(id => ({ id, slug: id, parentId: "heating", status: "active", visibility: "catalog" }));
@@ -249,10 +257,9 @@ const legacyProduct = await request({ kind: "product", id: "P-1" }, {
   url: "/api/seo-page?kind=product&id=P-1&legacyId=P-1&utm_source=qa",
   foundProduct: product
 });
-assert.equal(legacyProduct.status, 301);
-assert.equal(legacyProduct.headers.location, "/product/kotel-1?utm_source=qa");
+assert.equal(legacyProduct.status, 404, "a product outside the public allowlist stays hidden at its legacy URL");
 
-const failed = await request({ kind: "product", slug: "kotel-1" }, { apiFails: true });
+const failed = await request({ kind: "catalog", path: "heating/boilers" }, { apiFails: true });
 assert.equal(failed.status, 503, "a temporary API failure is retryable");
 assert.equal(failed.headers["cache-control"], "no-store");
 assert.equal(failed.headers["retry-after"], "60");

@@ -589,7 +589,7 @@ function setupProducts() {
     if (!products.length) {
       const message = document.createElement("p");
       message.className = "empty-state";
-      message.textContent = group === "sale" ? "Акційні товари тимчасово недоступні." : "Каталог товарів тимчасово недоступний.";
+      message.textContent = group === "sale" ? "Акційні пропозиції готуються до публікації." : "Добірка товарів готується до публікації.";
       grid.append(message);
     } else {
       products.forEach(product => grid.append(createProductCard(product, favoriteIds)));
@@ -1216,6 +1216,13 @@ function bannerSafeUrl(value) {
   return "";
 }
 
+function bannerPublicUrl(value) {
+  const url = bannerSafeUrl(value);
+  const visibilityPolicyEnabled = Array.isArray(window.SOFIEVKA_CATALOG_CONFIG?.publicProductIds);
+  if (visibilityPolicyEnabled && /^\/product(?:\/|\?|$)/i.test(url)) return "";
+  return url;
+}
+
 function bannerElement(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -1261,7 +1268,7 @@ function buildHeroSlide(banner, index, total) {
   slide.dataset.slide = "";
   slide.setAttribute("aria-label", `Слайд ${index + 1} з ${total}`);
   const link = bannerElement("a", "storefront-slide__link");
-  link.href = bannerSafeUrl(banner.linkUrl) || "/catalog";
+  link.href = bannerPublicUrl(banner.linkUrl) || "/catalog";
   const content = bannerElement("div", "storefront-slide__content");
   const logo = bannerSafeUrl(banner.logoUrl);
   if (logo) {
@@ -1301,7 +1308,7 @@ function buildPromoTile(banner) {
   copy.append(bannerElement("h2", "", banner.title));
   if (banner.text) copy.append(bannerElement("p", "", banner.text));
   const link = bannerElement("a", "button button--primary storefront-promo__action");
-  link.href = bannerSafeUrl(banner.linkUrl) || "/catalog";
+  link.href = bannerPublicUrl(banner.linkUrl) || "/catalog";
   link.append(...bannerButtonContent(banner.buttonLabel || "Детальніше"));
   // The tiles sit on the first screen next to the slider, so their images load right away.
   const image = bannerImage(banner, "", { focus: !product, lazy: false });
@@ -1311,7 +1318,7 @@ function buildPromoTile(banner) {
 
 function isValidBanner(banner) {
   return Boolean(banner && typeof banner === "object" && typeof banner.title === "string" && banner.title.trim()
-    && bannerSafeUrl(banner.imageUrl) && bannerSafeUrl(banner.linkUrl));
+    && bannerSafeUrl(banner.imageUrl) && bannerPublicUrl(banner.linkUrl));
 }
 
 function applyHomepageBanners(data) {

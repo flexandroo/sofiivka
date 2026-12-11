@@ -10,6 +10,7 @@
     "catalog:performance:baseline": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/measure-catalog-performance-baseline.ps1",
     "catalog:performance:v2": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/measure-catalog-performance-v2.ps1",
     "catalog:scoped:parity": "node tests/catalog-scoped-parity.mjs",
+    "catalog:visibility:qa": "node tests/catalog-visibility-qa.mjs",
     "site:build": "node scripts/build-static-site.mjs",
     "catalog:cutover:demo": "node scripts/serve-supabase-catalog-demo.mjs --project-ref=wfxcklglujgramasdzyr --source=supabase --port=4174",
     "catalog:cutover:failure": "node scripts/serve-supabase-catalog-demo.mjs --project-ref=wfxcklglujgramasdzyr --source=supabase --failure=network --port=4175",

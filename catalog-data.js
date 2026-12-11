@@ -806,7 +806,7 @@
     return Object.freeze({ ...configured, supplier, sourceCategory, categoryId });
   }
 
-  window.sofievkaSourceMappings = Object.freeze({
+  const sourceMappings = Object.freeze({
     suppliers,
     categoryMappings,
     supplierLabelMappings,
@@ -816,6 +816,8 @@
     sourceCategoryFor,
     resolve
   });
+  if (typeof module !== "undefined" && module.exports) module.exports = sourceMappings;
+  else window.sofievkaSourceMappings = sourceMappings;
 })();
 /* Source: catalog/normalize-products.js */
 (function () {
@@ -1409,12 +1411,6 @@
 (function () {
   "use strict";
 
-  // Starts with the bundled taxonomy; installCatalogSnapshot swaps in the live one so categories
-  // created in the admin resolve without a rebuild.
-  let taxonomy = window.sofievkaTaxonomy;
-  const sourceMappings = window.sofievkaSourceMappings;
-  if (!taxonomy) throw new Error("Catalog taxonomy must be initialized before routing.");
-
   const rootPath = "/catalog";
   const legacySectionAliases = Object.freeze({
     "/heating": "heating",
@@ -1482,6 +1478,18 @@
     "/catalog/water-supply/sewage-pumps": "sewage-pumps",
     "/catalog/water-supply/sewage-lifting-units": "sewage-lifting-units"
   });
+
+  // The server routes historical URLs through the same IDs as the storefront.
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = { legacyCategoryPaths, legacyQuerySections, legacySectionAliases };
+    return;
+  }
+
+  // Starts with the bundled taxonomy; installCatalogSnapshot swaps in the live one so categories
+  // created in the admin resolve without a rebuild.
+  let taxonomy = window.sofievkaTaxonomy;
+  const sourceMappings = window.sofievkaSourceMappings;
+  if (!taxonomy) throw new Error("Catalog taxonomy must be initialized before routing.");
 
   function normalizePathname(pathname = rootPath) {
     let value = String(pathname || rootPath).split("?")[0] || rootPath;
@@ -2494,6 +2502,7 @@
 
   const query = typeof location === "object" ? new URLSearchParams(location.search) : null;
   const runtimeConfig = window.SOFIEVKA_CATALOG_CONFIG || {};
+  const publicProductIds = Array.isArray(runtimeConfig.publicProductIds) ? runtimeConfig.publicProductIds : null;
   const configuredSource = runtimeConfig.source == null || runtimeConfig.source === "" ? "local" : String(runtimeConfig.source);
   const override = query?.get("dataSource") || "";
   const localHost = typeof location === "object" && ["127.0.0.1", "localhost"].includes(location.hostname);
@@ -2517,7 +2526,7 @@
     ? Promise.reject(new Error(`Unsupported catalogue source: ${mode}`))
     : requested
       ? (mode === "supabase-full" ? loadSupabaseSnapshot() : loadSupabaseScoped())
-      : Promise.resolve(window.sofievkaCatalogSnapshot);
+      : loadLocalSnapshot();
   window.sofievkaCatalogDataReady = startup.catch(error => {
     window.sofievkaCatalogStartupError = error;
     window.sofievkaCatalogDataSource = "configuration-error";
@@ -2537,11 +2546,36 @@
     }
     // "?v=" is replaced by a content hash at build time (scripts/build-static-site.mjs), so the modules are cached
     // as immutable files; the pages also <link rel="modulepreload"> them.
-    const [{ createSofievkaSupabasePublicClient }, { SupabaseCatalogDataSource }] = await Promise.all([
-      import("/lib/supabase-client.mjs?v=1"), import("/catalog/supabase-data-source.mjs?v=1")
+    const [{ createSofievkaSupabasePublicClient }, { SupabaseCatalogDataSource }, { PublicVisibilityCatalogDataSource }] = await Promise.all([
+      import("/lib/supabase-client.mjs?v=1"),
+      import("/catalog/supabase-data-source.mjs?v=1"),
+      import("/catalog/public-visibility-data-source.mjs?v=1")
     ]);
-    const source = new SupabaseCatalogDataSource({ client: createSofievkaSupabasePublicClient(config), cacheTtlMs: 300_000 });
-    return { source, cacheScope: String(config.url) };
+    const baseSource = new SupabaseCatalogDataSource({ client: createSofievkaSupabasePublicClient(config), cacheTtlMs: 300_000 });
+    const source = publicProductIds === null
+      ? baseSource
+      : new PublicVisibilityCatalogDataSource({ source: baseSource, productIds: publicProductIds });
+    const visibilityScope = publicProductIds === null ? "all" : publicProductIds.join(",") || "none";
+    return { source, cacheScope: `${config.url}:public:${visibilityScope}` };
+  }
+
+  async function loadLocalSnapshot() {
+    if (publicProductIds === null) return window.sofievkaCatalogSnapshot;
+    const [{ LocalCatalogDataSource }, { PublicVisibilityCatalogDataSource }] = await Promise.all([
+      import("/catalog/local-data-source.mjs?v=1"),
+      import("/catalog/public-visibility-data-source.mjs?v=1")
+    ]);
+    const baseSource = new LocalCatalogDataSource({ snapshotProvider: () => window.sofievkaCatalogSnapshot, publicOnly: true });
+    const source = new PublicVisibilityCatalogDataSource({ source: baseSource, productIds: publicProductIds });
+    const snapshot = await source.loadCatalogSnapshot();
+    window.sofievkaCatalogScopedDataSource = source;
+    if (typeof window.sofievkaInstallCatalogSnapshot !== "function") throw new Error("Catalog runtime installer is unavailable.");
+    window.sofievkaInstallCatalogSnapshot(snapshot, { useRawCatalog: false });
+    window.sofievkaInstallPdp?.();
+    window.sofievkaInstallCatalogSearch?.();
+    window.sofievkaCatalogDataSource = "local-public-visibility";
+    setDocumentDataSource("local-public-visibility");
+    return snapshot;
   }
 
   // The bootstrap (categories, brands, counts; ~120 KB) is the same on every page, so one copy per tab is kept in

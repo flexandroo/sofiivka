@@ -6,6 +6,7 @@ import { transform } from "esbuild";
 import { POST_BASES, resolveSiteUrl, staticPagePaths, writeSeoFiles } from "./generate-sitemap.mjs";
 import { framePages, prerenderCompanyPages } from "./prerender-company-pages.mjs";
 import { escapeHtml, faqSchema, organizationSchema, schemaMarkup, seoText, snippetTitle } from "../lib/seo-meta.mjs";
+import { PUBLIC_PRODUCT_IDS } from "../catalog/public-product-ids.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const outputArgument = process.argv.find(argument => argument.startsWith("--output-dir="))?.split("=").slice(1).join("=") || "dist";
@@ -36,8 +37,11 @@ if (outputDirectory === root || !outputDirectory.startsWith(`${root}${path.sep}`
 const config = {
   source,
   environment: deploymentEnvironment,
+  publicProductIds: [...PUBLIC_PRODUCT_IDS],
   supabase: null
 };
+
+if (config.publicProductIds.length > 96) throw new Error("The public product allowlist supports at most 96 products.");
 
 if (source === "supabase") {
   const url = String(process.env.SUPABASE_URL || "").trim().replace(/\/+$/, "");
@@ -146,7 +150,7 @@ for (const entry of await fs.readdir(outputDirectory, { withFileTypes: true })) 
   // With the Supabase catalogue every storefront page imports these modules and calls the RPCs.
   if (source === "supabase" && /catalog-data\.js|page-shell\.js/i.test(html)) {
     hints.unshift(`<link rel="preconnect" href="${attribute(config.supabase.url)}" crossorigin>`);
-    for (const module of ["/lib/supabase-client.mjs", "/catalog/supabase-data-source.mjs", "/catalog/data-source.mjs"]) hints.push(`<link rel="modulepreload" href="${module}?v=1">`);
+    for (const module of ["/lib/supabase-client.mjs", "/catalog/supabase-data-source.mjs", "/catalog/public-visibility-data-source.mjs", "/catalog/data-source.mjs"]) hints.push(`<link rel="modulepreload" href="${module}?v=1">`);
   }
   if (hints.length) html = html.replace(/<\/head>/i, `${hints.join("")}</head>`);
   if (source === "supabase") {

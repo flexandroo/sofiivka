@@ -110,6 +110,18 @@ try {
   const preview = await writeSeoFiles({ root: site, outputDirectory: out, env: {}, log: () => {}, config: { environment: "preview", supabase: { url: "https://stub.supabase.co", publishableKey: "x" } } });
   assert.equal(preview.indexable, false);
   assert.equal(preview.verification, false, "verification meta is added once");
+
+  calls.length = 0;
+  const hidden = await writeSeoFiles({
+    root: site, outputDirectory: out, env: { SOFIEVKA_SITE_URL: "https://shop.test" }, log: () => {},
+    config: { environment: "production", publicProductIds: [], supabase: { url: "https://stub.supabase.co", publishableKey: "x" } }
+  });
+  assert.equal(hidden.catalogSource, "supabase");
+  assert.equal(calls.filter(name => name === "get_catalog_products").length, 0, "an empty allowlist never downloads the catalogue");
+  const hiddenSitemap = fs.readFileSync(path.join(out, "sitemap.xml"), "utf8");
+  assert.doesNotMatch(hiddenSitemap, /\/product(?:\?|\/)/);
+  assert.doesNotMatch(hiddenSitemap, /\/brands\/wilo/);
+  assert.doesNotMatch(hiddenSitemap, /\/catalog\/heating/);
 } finally {
   globalThis.fetch = realFetch;
   fs.rmSync(temp, { recursive: true, force: true });

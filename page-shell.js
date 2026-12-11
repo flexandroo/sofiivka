@@ -142,9 +142,19 @@
       if (!window.sofievkaCatalogUI) await loadScript("/catalog-ui.js?v=20261002-stage2-1");
       if (window.sofievkaCatalogUIReady) await window.sofievkaCatalogUIReady;
       CATALOG = window.sofievkaCatalog || CATALOG;
-      PRODUCTS = Array.isArray(CATALOG?.catalogProducts) && CATALOG.catalogProducts.length ? CATALOG.catalogProducts : (Array.isArray(CATALOG?.products) && CATALOG.products.length ? CATALOG.products : PRODUCTS);
+      if (window.sofievkaCatalogScopedDataSource) {
+        // An empty scoped response is authoritative: do not fall back to supplier feeds or revive
+        // products that the public visibility policy deliberately removed.
+        PRODUCTS = Array.isArray(CATALOG?.catalogProducts)
+          ? CATALOG.catalogProducts
+          : Array.isArray(CATALOG?.products) ? CATALOG.products : [];
+      } else {
+        PRODUCTS = Array.isArray(CATALOG?.catalogProducts) && CATALOG.catalogProducts.length ? CATALOG.catalogProducts : (Array.isArray(CATALOG?.products) && CATALOG.products.length ? CATALOG.products : PRODUCTS);
+      }
       WATER = window.sofievkaWaterCatalog || WATER;
-      WATER_PRODUCTS = Array.isArray(WATER.products) && WATER.products.length ? WATER.products : WATER_PRODUCTS;
+      WATER_PRODUCTS = window.sofievkaCatalogScopedDataSource && !PRODUCTS.length
+        ? []
+        : Array.isArray(WATER.products) && WATER.products.length ? WATER.products : WATER_PRODUCTS;
     } catch (error) { catalogLoadError = error; console.error("Catalog navigation failed to load", error); }
     // Only catalogue pages need the catalogue; contacts, delivery and the other company pages render without it.
     const catalogDown = catalogLoadError && window.sofievkaCatalogRemoteRequested;

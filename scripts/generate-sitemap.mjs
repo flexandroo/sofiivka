@@ -154,6 +154,31 @@ async function localCatalog(root) {
   return { categories: snapshot.categories, brands: snapshot.brands, categoryCounts, brandCounts, products: published };
 }
 
+function normalizePublicProductIds(values) {
+  if (!Array.isArray(values)) return null;
+  const ids = [...new Set(values.map(String).map(value => value.trim()).filter(Boolean))];
+  if (ids.length > 96) throw new Error("The public product allowlist supports at most 96 products.");
+  return ids;
+}
+
+function applyPublicProductPolicy(catalog, publicProductIds) {
+  if (!publicProductIds) return catalog;
+  const allowed = new Set(publicProductIds);
+  const products = (catalog.products || []).filter(product => allowed.has(product.id));
+  const categoryCounts = {};
+  const byId = new Map((catalog.categories || []).map(category => [category.id, category]));
+  for (const product of products) {
+    const seen = new Set();
+    for (let id = product.primaryCategoryId; id && !seen.has(id); id = byId.get(id)?.parentId) {
+      seen.add(id);
+      categoryCounts[id] = (categoryCounts[id] || 0) + 1;
+    }
+  }
+  const brandCounts = {};
+  for (const product of products) if (product.brandId) brandCounts[product.brandId] = (brandCounts[product.brandId] || 0) + 1;
+  return { ...catalog, totalProducts: products.length, products, categoryCounts, brandCounts };
+}
+
 export async function writeSeoFiles({ root, outputDirectory, config, env = process.env, log = console.warn, fetchImpl, waitImpl, onPublicPaths }) {
   const siteUrl = resolveSiteUrl(env);
   const indexable = config.environment !== "preview";
@@ -163,13 +188,16 @@ export async function writeSeoFiles({ root, outputDirectory, config, env = proce
   let catalogSource = "local";
   let settings = null;
   let posts = [];
+  const publicProductIds = normalizePublicProductIds(config.publicProductIds);
   if (requireComplete && !config.supabase) throw new Error("Production Supabase sitemap requires Supabase configuration");
   if (config.supabase) {
     try {
-      catalog = await readPublicCatalog(config.supabase, {
-        ...rpcOptions, requireComplete,
-        mapProduct: ({ id, slug, updatedAt, publishedAt }) => ({ id, slug, updatedAt, publishedAt })
-      });
+      catalog = publicProductIds?.length === 0
+        ? { ...await publicCatalogRpc(config.supabase, "get_catalog_bootstrap", {}, rpcOptions), products: [] }
+        : await readPublicCatalog(config.supabase, {
+          ...rpcOptions, requireComplete,
+          mapProduct: ({ id, slug, primaryCategoryId, brandId, updatedAt, publishedAt }) => ({ id, slug, primaryCategoryId, brandId, updatedAt, publishedAt })
+        });
       catalogSource = "supabase";
     } catch (error) {
       if (requireComplete) throw new Error(`[sitemap] Production Supabase catalogue incomplete; refusing bundled fallback: ${error.message}`, { cause: error });
@@ -190,6 +218,7 @@ export async function writeSeoFiles({ root, outputDirectory, config, env = proce
       catalogSource = "none";
     }
   }
+  catalog = applyPublicProductPolicy(catalog, publicProductIds);
   const blogPaths = postPaths(posts);
   const paths = [...await staticPagePaths(root), ...blogPaths, ...catalogPaths(catalog)];
   const modified = new Map([

@@ -10,6 +10,7 @@ import sourceMappings from "../catalog/source-mappings.js";
 import categoryEditorial from "../catalog/category-editorial.js";
 import { isPostSlug, renderPostPage } from "../lib/seo-post.mjs";
 import { escapeHtml, faqSchema, jsonForScript, organizationSchema, schemaMarkup, seoText as clean, SITE_NAME, snippetTitle } from "../lib/seo-meta.mjs";
+import { PUBLIC_PRODUCT_IDS } from "../catalog/public-product-ids.mjs";
 
 export { escapeHtml };
 const REQUEST_TIMEOUT_MS = 4000;
@@ -395,6 +396,47 @@ async function loadBootstrap(rpc, now) {
   return request;
 }
 
+function normalizePublicProductIds(values) {
+  if (!Array.isArray(values)) return null;
+  return [...new Set(values.map(String).map(value => value.trim()).filter(Boolean))].slice(0, 96);
+}
+
+async function visibleCatalog(rpc, bootstrap, publicProductIds) {
+  const ids = normalizePublicProductIds(publicProductIds);
+  if (ids === null) return null;
+  const listing = ids.length
+    ? await rpc("get_catalog_products", { product_ids: ids, page_number: 1, page_size: ids.length })
+    : { products: [] };
+  const allowed = new Set(ids);
+  const products = (listing?.products || []).filter(product => allowed.has(product.id));
+  const categoryCounts = {};
+  const categoriesById = new Map((bootstrap.categories || []).map(category => [category.id, category]));
+  for (const product of products) {
+    const seen = new Set();
+    for (let id = product.primaryCategoryId; id && !seen.has(id); id = categoriesById.get(id)?.parentId) {
+      seen.add(id);
+      categoryCounts[id] = (categoryCounts[id] || 0) + 1;
+    }
+  }
+  const brandCounts = {};
+  for (const product of products) if (product.brandId) brandCounts[product.brandId] = (brandCounts[product.brandId] || 0) + 1;
+  return { products, bootstrap: { ...bootstrap, totalProducts: products.length, categoryCounts, brandCounts } };
+}
+
+function productsInCategory(products, categories, categoryId) {
+  const descendants = new Set([categoryId]);
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const category of categories || []) {
+      if (descendants.has(category.parentId) && !descendants.has(category.id)) {
+        descendants.add(category.id);
+        changed = true;
+      }
+    }
+  }
+  return products.filter(product => descendants.has(product.primaryCategoryId));
+}
+
 async function loadShell(path, requestOrigin, fetchImpl, now) {
   const cached = memory.shells.get(path);
   if (cached && now - cached.at < SHELL_TTL_MS) return cached.html;
@@ -416,8 +458,10 @@ function safeDecode(value) {
 }
 
 // Decides what a request gets. Pure of the HTTP response, so tests drive it directly.
-export async function resolvePage({ kind, slug, id, path, postKind, legacyPath = false, legacySection, legacyType, search = "", rpc, origin, now = Date.now() }) {
+export async function resolvePage({ kind, slug, id, path, postKind, legacyPath = false, legacySection, legacyType, search = "", rpc, origin, now = Date.now(), allowedProductIds = null }) {
   const filtered = hasFilterParams(search);
+  const allowedIds = normalizePublicProductIds(allowedProductIds);
+  const allowed = allowedIds === null ? null : new Set(allowedIds);
   if (kind === "post") {
     const requested = safeDecode(single(slug));
     const value = requested.toLowerCase();
@@ -429,6 +473,7 @@ export async function resolvePage({ kind, slug, id, path, postKind, legacyPath =
     return { page };
   }
   if (kind === "product") {
+    if (allowed && allowed.size === 0) return { missing: true };
     const legacyId = single(id);
     const value = safeDecode(single(slug));
     // These reads do not depend on each other. Still decide missing products/legacy redirects from the
@@ -443,6 +488,7 @@ export async function resolvePage({ kind, slug, id, path, postKind, legacyPath =
     }
     if (!result?.product) return { missing: true };
     const product = result.product;
+    if (allowed && !allowed.has(product.id)) return { missing: true };
     if (product.slug && (legacyId || legacyPath || product.slug !== value)) {
       return { redirect: `/product/${encodeURIComponent(product.slug)}${search}` };
     }
@@ -450,7 +496,8 @@ export async function resolvePage({ kind, slug, id, path, postKind, legacyPath =
       return { redirect: `/product?id=${encodeURIComponent(product.id)}${search ? `&${search.slice(1)}` : ""}` };
     }
     const bootstrap = await bootstrapRequest;
-    return { page: renderProduct({ product, relatedProducts: result.relatedProducts || [], bootstrap, origin }) };
+    const relatedProducts = (result.relatedProducts || []).filter(item => !allowed || allowed.has(item.id));
+    return { page: renderProduct({ product, relatedProducts, bootstrap, origin }) };
   }
   if (kind === "catalog") {
     const parts = single(path).split("/").filter(Boolean);
@@ -474,6 +521,12 @@ export async function resolvePage({ kind, slug, id, path, postKind, legacyPath =
         : { missing: true };
     }
     if (legacyPath || normalized !== segments.join("/")) return { redirect: `${taxonomy.pathOf(category)}${search}` };
+    const visible = await visibleCatalog(rpc, bootstrap, allowedIds);
+    if (visible) {
+      const products = productsInCategory(visible.products, bootstrap.categories, category.id).slice(0, LISTING_SIZE);
+      const minimumPricing = products.map(product => product.pricing).filter(pricing => Number(pricing?.amount) > 0).sort((left, right) => left.amount - right.amount)[0];
+      return { page: renderCategory({ category, products, minimumPricing, total: products.length, bootstrap: visible.bootstrap, origin, filtered }) };
+    }
     const scope = { scope_category: category.id };
     const needsMinimum = !filtered && (categoryEditorial.landings[category.id] || (category.seo?.title || category.metaTitle || "").includes("{min}"));
     const [listing, lowest] = await Promise.all([
@@ -488,6 +541,11 @@ export async function resolvePage({ kind, slug, id, path, postKind, legacyPath =
     const brand = (bootstrap.brands || []).find(item => item.id === value);
     if (!brand) return { missing: true };
     if (legacyPath) return { redirect: `/brands/${encodeURIComponent(brand.id)}${search}` };
+    const visible = await visibleCatalog(rpc, bootstrap, allowedIds);
+    if (visible) {
+      const products = visible.products.filter(product => product.brandId === brand.id).slice(0, LISTING_SIZE);
+      return { page: renderBrand({ brand, products, bootstrap: visible.bootstrap, origin, filtered }) };
+    }
     const listing = await rpc("get_catalog_products", { scope_brand: brand.id, page_size: LISTING_SIZE });
     return { page: renderBrand({ brand, products: listing?.products || [], bootstrap, origin, filtered }) };
   }
@@ -531,7 +589,7 @@ export default async function handler(req, res, { fetchImpl = fetch, env = proce
     // network round trip after the product/listing is ready. Redirects and 404s still choose their own shell.
     shellRequest = loadShell(shellPath, requestOrigin, fetchImpl, now);
     shellRequest.catch(() => {});
-    const result = await resolvePage({ kind, slug, id, path, postKind, legacyPath: legacyPath === "1", legacySection, legacyType, search, rpc, origin: resolveSiteOrigin(env), now });
+    const result = await resolvePage({ kind, slug, id, path, postKind, legacyPath: legacyPath === "1", legacySection, legacyType, search, rpc, origin: resolveSiteOrigin(env), now, allowedProductIds: PUBLIC_PRODUCT_IDS });
     if (result.redirect) {
       res.statusCode = 301;
       res.setHeader("Location", result.redirect);
