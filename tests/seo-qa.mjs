@@ -87,7 +87,11 @@ globalThis.fetch = async (url, options) => {
   const name = String(url).split("/rpc/")[1];
   const body = JSON.parse(options.body);
   calls.push(name);
-  const json = name === "get_catalog_bootstrap" ? { categories, brands: [{ id: "wilo", visibility: "catalog" }], categoryCounts: { heating: 1, boilers: 1 }, brandCounts: { wilo: 1 } }
+  const json = name === "get_catalog_bootstrap" ? { categories, brands: [{ id: "wilo", visibility: "catalog" }, { id: "termojet", visibility: "catalog" }], categoryCounts: { heating: 1, boilers: 1 }, brandCounts: { wilo: 1 } }
+    : name === "get_catalog_products" && body.brand_ids ? {
+      products: [{ id: "tj-1", slug: "termojet-1", primaryCategoryId: "boilers", brandId: "termojet" }],
+      hasMore: false
+    }
     : name === "get_catalog_products" ? { products: [{ id: `p-${body.page_number}` }], hasMore: body.page_number < 3 }
     : { integrations: { searchConsoleToken: "Token_123-abcdef" } };
   return { ok: true, status: 200, json: async () => json };
@@ -122,6 +126,18 @@ try {
   assert.doesNotMatch(hiddenSitemap, /\/product(?:\?|\/)/);
   assert.doesNotMatch(hiddenSitemap, /\/brands\/wilo/);
   assert.doesNotMatch(hiddenSitemap, /\/catalog\/heating/);
+
+  calls.length = 0;
+  const openedBrand = await writeSeoFiles({
+    root: site, outputDirectory: out, env: { SOFIEVKA_SITE_URL: "https://shop.test" }, log: () => {},
+    config: { environment: "production", publicProductIds: [], publicBrandIds: ["termojet"], supabase: { url: "https://stub.supabase.co", publishableKey: "x" } }
+  });
+  assert.equal(openedBrand.products, 1);
+  assert.equal(calls.filter(name => name === "get_catalog_products").length, 1, "the selected brand is fetched without downloading other products");
+  const brandSitemap = fs.readFileSync(path.join(out, "sitemap.xml"), "utf8");
+  assert.match(brandSitemap, /\/brands\/termojet/);
+  assert.match(brandSitemap, /\/product\/termojet-1/);
+  assert.doesNotMatch(brandSitemap, /\/brands\/wilo/);
 } finally {
   globalThis.fetch = realFetch;
   fs.rmSync(temp, { recursive: true, force: true });

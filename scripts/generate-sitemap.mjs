@@ -161,10 +161,16 @@ function normalizePublicProductIds(values) {
   return ids;
 }
 
-function applyPublicProductPolicy(catalog, publicProductIds) {
-  if (!publicProductIds) return catalog;
-  const allowed = new Set(publicProductIds);
-  const products = (catalog.products || []).filter(product => allowed.has(product.id));
+function normalizePublicBrandIds(values) {
+  if (!Array.isArray(values)) return null;
+  return [...new Set(values.map(String).map(value => value.trim()).filter(Boolean))];
+}
+
+function applyPublicVisibilityPolicy(catalog, publicProductIds, publicBrandIds) {
+  if (publicProductIds === null && publicBrandIds === null) return catalog;
+  const allowedProducts = new Set(publicProductIds || []);
+  const allowedBrands = new Set(publicBrandIds || []);
+  const products = (catalog.products || []).filter(product => allowedProducts.has(product.id) || allowedBrands.has(product.brandId));
   const categoryCounts = {};
   const byId = new Map((catalog.categories || []).map(category => [category.id, category]));
   for (const product of products) {
@@ -179,6 +185,27 @@ function applyPublicProductPolicy(catalog, publicProductIds) {
   return { ...catalog, totalProducts: products.length, products, categoryCounts, brandCounts };
 }
 
+async function readVisibleSupabaseCatalog(supabase, { publicProductIds, publicBrandIds, requireComplete, ...options }) {
+  if (publicProductIds === null && publicBrandIds === null) {
+    return readPublicCatalog(supabase, { ...options, requireComplete });
+  }
+  const scopes = [];
+  if (publicBrandIds?.length) scopes.push({ brand_ids: publicBrandIds });
+  if (publicProductIds?.length) scopes.push({ product_ids: publicProductIds });
+  if (!scopes.length) {
+    return { ...await publicCatalogRpc(supabase, "get_catalog_bootstrap", {}, options), products: [] };
+  }
+  const results = await Promise.all(scopes.map(productQuery => readPublicCatalog(supabase, {
+    ...options,
+    requireComplete,
+    requireBootstrapTotalMatch: false,
+    productQuery
+  })));
+  const products = new Map();
+  for (const result of results) for (const product of result.products || []) products.set(product.id, product);
+  return { ...results[0], products: [...products.values()] };
+}
+
 export async function writeSeoFiles({ root, outputDirectory, config, env = process.env, log = console.warn, fetchImpl, waitImpl, onPublicPaths }) {
   const siteUrl = resolveSiteUrl(env);
   const indexable = config.environment !== "preview";
@@ -189,15 +216,17 @@ export async function writeSeoFiles({ root, outputDirectory, config, env = proce
   let settings = null;
   let posts = [];
   const publicProductIds = normalizePublicProductIds(config.publicProductIds);
+  const publicBrandIds = normalizePublicBrandIds(config.publicBrandIds);
   if (requireComplete && !config.supabase) throw new Error("Production Supabase sitemap requires Supabase configuration");
   if (config.supabase) {
     try {
-      catalog = publicProductIds?.length === 0
-        ? { ...await publicCatalogRpc(config.supabase, "get_catalog_bootstrap", {}, rpcOptions), products: [] }
-        : await readPublicCatalog(config.supabase, {
-          ...rpcOptions, requireComplete,
-          mapProduct: ({ id, slug, primaryCategoryId, brandId, updatedAt, publishedAt }) => ({ id, slug, primaryCategoryId, brandId, updatedAt, publishedAt })
-        });
+      catalog = await readVisibleSupabaseCatalog(config.supabase, {
+        ...rpcOptions,
+        requireComplete,
+        publicProductIds,
+        publicBrandIds,
+        mapProduct: ({ id, slug, primaryCategoryId, brandId, updatedAt, publishedAt }) => ({ id, slug, primaryCategoryId, brandId, updatedAt, publishedAt })
+      });
       catalogSource = "supabase";
     } catch (error) {
       if (requireComplete) throw new Error(`[sitemap] Production Supabase catalogue incomplete; refusing bundled fallback: ${error.message}`, { cause: error });
@@ -218,7 +247,7 @@ export async function writeSeoFiles({ root, outputDirectory, config, env = proce
       catalogSource = "none";
     }
   }
-  catalog = applyPublicProductPolicy(catalog, publicProductIds);
+  catalog = applyPublicVisibilityPolicy(catalog, publicProductIds, publicBrandIds);
   const blogPaths = postPaths(posts);
   const paths = [...await staticPagePaths(root), ...blogPaths, ...catalogPaths(catalog)];
   const modified = new Map([

@@ -1,39 +1,48 @@
 import assert from "node:assert/strict";
 import { LocalCatalogDataSource } from "../catalog/local-data-source.mjs";
 import { PublicVisibilityCatalogDataSource } from "../catalog/public-visibility-data-source.mjs";
-import { PUBLIC_PRODUCT_IDS } from "../catalog/public-product-ids.mjs";
+import { PUBLIC_BRAND_IDS, PUBLIC_PRODUCT_IDS } from "../catalog/public-product-ids.mjs";
 
 const product = (id, overrides = {}) => ({
   id,
   slug: id.toLowerCase(),
   sku: id,
   title: `Товар ${id}`,
-  brandId: "brand",
+  brandId: "ecosoft",
   primaryCategoryId: "child",
   publicationStatus: "published",
   pricing: { amount: 1000, currency: "UAH", priceStatus: "known" },
   inventory: { status: "in_stock" },
   images: [],
   collections: ["homepage-products"],
-  normalizedAttributes: {},
+  normalizedAttributes: { flow: id === "P-1" ? 8 : 13 },
   ...overrides
 });
 
 const snapshot = Object.freeze({
   version: "test-v1",
-  products: Object.freeze([product("P-1"), product("P-2", { title: "Насос прихований" })]),
+  products: Object.freeze([
+    product("P-1"),
+    product("P-2", { title: "Котел Termojet", brandId: "termojet" }),
+    product("P-3", { title: "Насос прихований", brandId: "other" })
+  ]),
   categories: Object.freeze([
     { id: "root", parentId: null, slug: "root", title: "Корінь", status: "active", visibility: "catalog" },
-    { id: "child", parentId: "root", slug: "child", title: "Розділ", status: "active", visibility: "catalog" }
+    { id: "child", parentId: "root", slug: "child", title: "Розділ", status: "active", visibility: "catalog", facetIds: ["flow"] }
   ]),
-  brands: Object.freeze([{ id: "brand", name: "Бренд", visibility: "catalog" }]),
-  attributeDefinitions: Object.freeze({})
+  brands: Object.freeze([
+    { id: "ecosoft", name: "Ecosoft", visibility: "catalog" },
+    { id: "termojet", name: "Termojet", visibility: "catalog" },
+    { id: "other", name: "Інший", visibility: "catalog" }
+  ]),
+  attributeDefinitions: Object.freeze({ flow: { id: "flow", label: "Витрата", type: "number", filterable: true, rank: 1 } })
 });
 
 const source = () => new LocalCatalogDataSource({ snapshotProvider: () => snapshot, publicOnly: true });
-const hidden = new PublicVisibilityCatalogDataSource({ source: source(), productIds: PUBLIC_PRODUCT_IDS });
+const hidden = new PublicVisibilityCatalogDataSource({ source: source(), productIds: [], brandIds: [] });
 
-assert.deepEqual(PUBLIC_PRODUCT_IDS, [], "the production allowlist starts empty");
+assert.deepEqual(PUBLIC_PRODUCT_IDS, [], "no individual products are opened");
+assert.deepEqual(PUBLIC_BRAND_IDS, ["ecosoft", "termojet"], "only the selected brands are public");
 assert.equal((await hidden.loadBootstrap()).totalProducts, 0);
 assert.deepEqual((await hidden.loadBootstrap()).categoryCounts, {});
 assert.equal((await hidden.listProducts()).total, 0);
@@ -50,12 +59,25 @@ const bootstrap = await opened.loadBootstrap();
 assert.equal(bootstrap.totalProducts, 1);
 assert.equal(bootstrap.categoryCounts.child, 1);
 assert.equal(bootstrap.categoryCounts.root, 1);
-assert.equal(bootstrap.brandCounts.brand, 1);
+assert.equal(bootstrap.brandCounts.ecosoft, 1);
 assert.deepEqual((await opened.listProducts()).products.map(item => item.id), ["P-1"]);
 assert.equal((await opened.getProductBySlug("p-1")).product.id, "P-1");
 assert.equal(await opened.getProductBySlug("p-2"), null);
 assert.deepEqual((await opened.getProductsByIds(["P-2", "P-1"])).products.map(item => item.id), ["P-1"]);
 assert.equal((await opened.getCollection("homepage-products")).products.length, 1);
 
-console.log(JSON.stringify({ status: "ok", suite: "catalog-visibility-qa", visibleProducts: PUBLIC_PRODUCT_IDS.length }));
+const brandsOpened = new PublicVisibilityCatalogDataSource({ source: source(), productIds: PUBLIC_PRODUCT_IDS, brandIds: PUBLIC_BRAND_IDS });
+const brandBootstrap = await brandsOpened.loadBootstrap();
+assert.equal(brandBootstrap.totalProducts, 2);
+assert.deepEqual(brandBootstrap.brandCounts, { ecosoft: 1, termojet: 1 });
+assert.deepEqual((await brandsOpened.listProducts()).products.map(item => item.id), ["P-1", "P-2"]);
+assert.deepEqual((await brandsOpened.listProducts({ brandIds: ["termojet"] })).products.map(item => item.id), ["P-2"]);
+assert.equal((await brandsOpened.getProductBySlug("p-2")).product.brandId, "termojet");
+assert.equal(await brandsOpened.getProductBySlug("p-3"), null);
+assert.equal((await brandsOpened.search("Termojet")).totalProducts, 1);
+assert.deepEqual((await brandsOpened.loadCatalogSnapshot()).products.map(item => item.id), ["P-1", "P-2"]);
+const brandFacets = await brandsOpened.loadFacets();
+assert.deepEqual(brandFacets.technicalCounts.flow, { 8: 1, 13: 1 });
+assert.deepEqual(brandFacets.technicalRanges.flow, { min: 8, max: 13 });
 
+console.log(JSON.stringify({ status: "ok", suite: "catalog-visibility-qa", publicBrands: PUBLIC_BRAND_IDS }));

@@ -195,6 +195,14 @@ assert.equal(hiddenCategory.page.robots, "noindex,follow");
 assert.doesNotMatch(hiddenCategory.page.body, /Котел 1/);
 const openedProduct = await resolvePage({ kind: "product", slug: "kotel-1", origin, rpc: rpcWith({ get_catalog_product_by_slug: () => ({ product }) }), allowedProductIds: ["P-1"] });
 assert.ok(openedProduct.page);
+const openedBrandProduct = await resolvePage({ kind: "product", slug: "kotel-1", origin, rpc: rpcWith({ get_catalog_product_by_slug: () => ({ product }) }), allowedProductIds: [], allowedBrandIds: ["wilo"] });
+assert.ok(openedBrandProduct.page);
+const openedBrandCategory = await resolvePage({
+  kind: "catalog", path: "heating/boilers", origin,
+  rpc: rpcWith({ get_catalog_products: body => body.brand_ids ? { products: [product], total: 1, hasMore: false } : { products: [], total: 0 } }),
+  allowedProductIds: [], allowedBrandIds: ["wilo"]
+});
+assert.match(openedBrandCategory.page.body, /Котел &quot;A&quot;/);
 
 // All known aliases follow live category IDs, while a path that is canonical today still serves a page.
 const legacyInRouting = Object.entries(legacyCatalogRouting.legacyCategoryPaths);
