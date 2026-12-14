@@ -10,7 +10,7 @@ import sourceMappings from "../catalog/source-mappings.js";
 import categoryEditorial from "../catalog/category-editorial.js";
 import { isPostSlug, renderPostPage } from "../lib/seo-post.mjs";
 import { escapeHtml, faqSchema, jsonForScript, organizationSchema, schemaMarkup, seoText as clean, SITE_NAME, snippetTitle } from "../lib/seo-meta.mjs";
-import { PUBLIC_BRAND_IDS, PUBLIC_PRODUCT_IDS } from "../catalog/public-product-ids.mjs";
+import { PUBLIC_BRAND_CATEGORY_SCOPES, PUBLIC_BRAND_IDS, PUBLIC_PRODUCT_IDS } from "../catalog/public-product-ids.mjs";
 
 export { escapeHtml };
 const REQUEST_TIMEOUT_MS = 4000;
@@ -407,19 +407,42 @@ function normalizePublicBrandIds(values) {
   return [...new Set(values.map(String).map(value => value.trim()).filter(Boolean))];
 }
 
-function publicPolicy(publicProductIds, publicBrandIds) {
-  const ids = normalizePublicProductIds(publicProductIds);
-  const brands = normalizePublicBrandIds(publicBrandIds);
-  if (ids === null && brands === null) return null;
-  const idSet = new Set(ids || []);
-  const brandSet = new Set(brands || []);
-  return { ids: ids || [], brands: brands || [], allows: product => Boolean(product && (idSet.has(product.id) || brandSet.has(product.brandId))) };
+function normalizePublicBrandCategoryScopes(values) {
+  if (!Array.isArray(values)) return null;
+  const byBrand = new Map();
+  for (const value of values) {
+    const brandId = String(value?.brandId || "").trim();
+    const categoryIds = normalizePublicBrandIds(value?.categoryIds) || [];
+    if (!brandId || !categoryIds.length) continue;
+    const categories = byBrand.get(brandId) || new Set();
+    for (const categoryId of categoryIds) categories.add(categoryId);
+    byBrand.set(brandId, categories);
+  }
+  return [...byBrand].map(([brandId, categories]) => ({ brandId, categoryIds: [...categories] }));
 }
 
-async function visibleCatalog(rpc, bootstrap, publicProductIds, publicBrandIds) {
-  const policy = publicPolicy(publicProductIds, publicBrandIds);
+function publicPolicy(publicProductIds, publicBrandIds, publicBrandCategoryScopes) {
+  const ids = normalizePublicProductIds(publicProductIds);
+  const brands = normalizePublicBrandIds(publicBrandIds);
+  const scopes = normalizePublicBrandCategoryScopes(publicBrandCategoryScopes);
+  if (ids === null && brands === null && scopes === null) return null;
+  const idSet = new Set(ids || []);
+  const brandSet = new Set(brands || []);
+  const categoriesByBrand = new Map((scopes || []).map(scope => [scope.brandId, new Set(scope.categoryIds)]));
+  return {
+    ids: ids || [],
+    brands: brands || [],
+    scopes: scopes || [],
+    allows: product => Boolean(product && (idSet.has(product.id)
+      || brandSet.has(product.brandId)
+      || categoriesByBrand.get(product.brandId)?.has(product.primaryCategoryId)))
+  };
+}
+
+async function visibleCatalog(rpc, bootstrap, publicProductIds, publicBrandIds, publicBrandCategoryScopes) {
+  const policy = publicPolicy(publicProductIds, publicBrandIds, publicBrandCategoryScopes);
   if (!policy) return null;
-  const cacheKey = `${bootstrap.version || "unversioned"}:products:${policy.ids.join(",")};brands:${policy.brands.join(",")}`;
+  const cacheKey = `${bootstrap.version || "unversioned"}:products:${policy.ids.join(",")};brands:${policy.brands.join(",")};brand-categories:${JSON.stringify(policy.scopes)}`;
   if (memory.visibleCatalogs.has(cacheKey)) return memory.visibleCatalogs.get(cacheKey);
   const request = (async () => {
     const groups = [];
@@ -437,6 +460,19 @@ async function visibleCatalog(rpc, bootstrap, publicProductIds, publicBrandIds) 
         if (page === 400) throw new Error("Public brand catalogue exceeded 400 pages");
       }
       groups.push(products);
+    }
+    if (policy.scopes.length) {
+      const scopedGroups = await Promise.all(policy.scopes.map(async scope => {
+        const products = [];
+        for (let page = 1; page <= 400; page += 1) {
+          const listing = await rpc("get_catalog_products", { brand_ids: [scope.brandId], category_ids: scope.categoryIds, page_number: page, page_size: 96 });
+          if (!Array.isArray(listing?.products)) throw new Error(`get_catalog_products ${scope.brandId} page ${page}: invalid products`);
+          products.push(...listing.products);
+          if (listing.hasMore !== true) return products;
+        }
+        throw new Error(`Public brand/category catalogue ${scope.brandId} exceeded 400 pages`);
+      }));
+      groups.push(...scopedGroups);
     }
     const byId = new Map();
     for (const product of groups.flat()) if (policy.allows(product)) byId.set(product.id, product);
@@ -496,11 +532,12 @@ function safeDecode(value) {
 }
 
 // Decides what a request gets. Pure of the HTTP response, so tests drive it directly.
-export async function resolvePage({ kind, slug, id, path, postKind, legacyPath = false, legacySection, legacyType, search = "", rpc, origin, now = Date.now(), allowedProductIds = null, allowedBrandIds = null }) {
+export async function resolvePage({ kind, slug, id, path, postKind, legacyPath = false, legacySection, legacyType, search = "", rpc, origin, now = Date.now(), allowedProductIds = null, allowedBrandIds = null, allowedBrandCategoryScopes = null }) {
   const filtered = hasFilterParams(search);
   const allowedIds = normalizePublicProductIds(allowedProductIds);
   const allowedBrands = normalizePublicBrandIds(allowedBrandIds);
-  const policy = publicPolicy(allowedIds, allowedBrands);
+  const allowedScopes = normalizePublicBrandCategoryScopes(allowedBrandCategoryScopes);
+  const policy = publicPolicy(allowedIds, allowedBrands, allowedScopes);
   if (kind === "post") {
     const requested = safeDecode(single(slug));
     const value = requested.toLowerCase();
@@ -512,7 +549,7 @@ export async function resolvePage({ kind, slug, id, path, postKind, legacyPath =
     return { page };
   }
   if (kind === "product") {
-    if (policy && policy.ids.length === 0 && policy.brands.length === 0) return { missing: true };
+    if (policy && policy.ids.length === 0 && policy.brands.length === 0 && policy.scopes.length === 0) return { missing: true };
     const legacyId = single(id);
     const value = safeDecode(single(slug));
     // These reads do not depend on each other. Still decide missing products/legacy redirects from the
@@ -560,7 +597,7 @@ export async function resolvePage({ kind, slug, id, path, postKind, legacyPath =
         : { missing: true };
     }
     if (legacyPath || normalized !== segments.join("/")) return { redirect: `${taxonomy.pathOf(category)}${search}` };
-    const visible = await visibleCatalog(rpc, bootstrap, allowedIds, allowedBrands);
+    const visible = await visibleCatalog(rpc, bootstrap, allowedIds, allowedBrands, allowedScopes);
     if (visible) {
       const products = productsInCategory(visible.products, bootstrap.categories, category.id).slice(0, LISTING_SIZE);
       const minimumPricing = products.map(product => product.pricing).filter(pricing => Number(pricing?.amount) > 0).sort((left, right) => left.amount - right.amount)[0];
@@ -580,7 +617,7 @@ export async function resolvePage({ kind, slug, id, path, postKind, legacyPath =
     const brand = (bootstrap.brands || []).find(item => item.id === value);
     if (!brand) return { missing: true };
     if (legacyPath) return { redirect: `/brands/${encodeURIComponent(brand.id)}${search}` };
-    const visible = await visibleCatalog(rpc, bootstrap, allowedIds, allowedBrands);
+    const visible = await visibleCatalog(rpc, bootstrap, allowedIds, allowedBrands, allowedScopes);
     if (visible) {
       const products = visible.products.filter(product => product.brandId === brand.id).slice(0, LISTING_SIZE);
       return { page: renderBrand({ brand, products, bootstrap: visible.bootstrap, origin, filtered }) };
@@ -628,7 +665,7 @@ export default async function handler(req, res, { fetchImpl = fetch, env = proce
     // network round trip after the product/listing is ready. Redirects and 404s still choose their own shell.
     shellRequest = loadShell(shellPath, requestOrigin, fetchImpl, now);
     shellRequest.catch(() => {});
-    const result = await resolvePage({ kind, slug, id, path, postKind, legacyPath: legacyPath === "1", legacySection, legacyType, search, rpc, origin: resolveSiteOrigin(env), now, allowedProductIds: PUBLIC_PRODUCT_IDS, allowedBrandIds: PUBLIC_BRAND_IDS });
+    const result = await resolvePage({ kind, slug, id, path, postKind, legacyPath: legacyPath === "1", legacySection, legacyType, search, rpc, origin: resolveSiteOrigin(env), now, allowedProductIds: PUBLIC_PRODUCT_IDS, allowedBrandIds: PUBLIC_BRAND_IDS, allowedBrandCategoryScopes: PUBLIC_BRAND_CATEGORY_SCOPES });
     if (result.redirect) {
       res.statusCode = 301;
       res.setHeader("Location", result.redirect);

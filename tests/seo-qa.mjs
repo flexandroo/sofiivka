@@ -138,6 +138,14 @@ try {
   assert.match(brandSitemap, /\/brands\/termojet/);
   assert.match(brandSitemap, /\/product\/termojet-1/);
   assert.doesNotMatch(brandSitemap, /\/brands\/wilo/);
+
+  calls.length = 0;
+  const openedBrandCategory = await writeSeoFiles({
+    root: site, outputDirectory: out, env: { SOFIEVKA_SITE_URL: "https://shop.test" }, log: () => {},
+    config: { environment: "production", publicProductIds: [], publicBrandIds: [], publicBrandCategoryScopes: [{ brandId: "termojet", categoryIds: ["boilers"] }], supabase: { url: "https://stub.supabase.co", publishableKey: "x" } }
+  });
+  assert.equal(openedBrandCategory.products, 1);
+  assert.equal(calls.filter(name => name === "get_catalog_products").length, 1, "the selected brand/category scope is fetched once");
 } finally {
   globalThis.fetch = realFetch;
   fs.rmSync(temp, { recursive: true, force: true });

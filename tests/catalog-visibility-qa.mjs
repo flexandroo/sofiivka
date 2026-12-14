@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { LocalCatalogDataSource } from "../catalog/local-data-source.mjs";
 import { PublicVisibilityCatalogDataSource } from "../catalog/public-visibility-data-source.mjs";
-import { PUBLIC_BRAND_IDS, PUBLIC_PRODUCT_IDS } from "../catalog/public-product-ids.mjs";
+import { PUBLIC_BRAND_CATEGORY_SCOPES, PUBLIC_BRAND_IDS, PUBLIC_PRODUCT_IDS } from "../catalog/public-product-ids.mjs";
 
 const product = (id, overrides = {}) => ({
   id,
@@ -24,15 +24,20 @@ const snapshot = Object.freeze({
   products: Object.freeze([
     product("P-1"),
     product("P-2", { title: "Котел Termojet", brandId: "termojet" }),
-    product("P-3", { title: "Насос прихований", brandId: "other" })
+    product("P-3", { title: "Насос прихований", brandId: "other" }),
+    product("P-4", { title: "Котел Altep", brandId: "altep", primaryCategoryId: "boilers" }),
+    product("P-5", { title: "Вентилятор Altep", brandId: "altep", primaryCategoryId: "components" })
   ]),
   categories: Object.freeze([
     { id: "root", parentId: null, slug: "root", title: "Корінь", status: "active", visibility: "catalog" },
-    { id: "child", parentId: "root", slug: "child", title: "Розділ", status: "active", visibility: "catalog", facetIds: ["flow"] }
+    { id: "child", parentId: "root", slug: "child", title: "Розділ", status: "active", visibility: "catalog", facetIds: ["flow"] },
+    { id: "boilers", parentId: "root", slug: "boilers", title: "Котли", status: "active", visibility: "catalog" },
+    { id: "components", parentId: "root", slug: "components", title: "Комплектуючі", status: "active", visibility: "catalog" }
   ]),
   brands: Object.freeze([
     { id: "ecosoft", name: "Ecosoft", visibility: "catalog" },
     { id: "termojet", name: "Termojet", visibility: "catalog" },
+    { id: "altep", name: "Altep", visibility: "catalog" },
     { id: "other", name: "Інший", visibility: "catalog" }
   ]),
   attributeDefinitions: Object.freeze({ flow: { id: "flow", label: "Витрата", type: "number", filterable: true, rank: 1 } })
@@ -43,6 +48,7 @@ const hidden = new PublicVisibilityCatalogDataSource({ source: source(), product
 
 assert.deepEqual(PUBLIC_PRODUCT_IDS, [], "no individual products are opened");
 assert.deepEqual(PUBLIC_BRAND_IDS, ["ecosoft", "termojet"], "only the selected brands are public");
+assert.deepEqual(PUBLIC_BRAND_CATEGORY_SCOPES.map(scope => scope.brandId), ["altep", "baxi", "buderus", "feniks", "focus", "grundfos", "wilo"]);
 assert.equal((await hidden.loadBootstrap()).totalProducts, 0);
 assert.deepEqual((await hidden.loadBootstrap()).categoryCounts, {});
 assert.equal((await hidden.listProducts()).total, 0);
@@ -80,4 +86,15 @@ const brandFacets = await brandsOpened.loadFacets();
 assert.deepEqual(brandFacets.technicalCounts.flow, { 8: 1, 13: 1 });
 assert.deepEqual(brandFacets.technicalRanges.flow, { min: 8, max: 13 });
 
-console.log(JSON.stringify({ status: "ok", suite: "catalog-visibility-qa", publicBrands: PUBLIC_BRAND_IDS }));
+const categoriesOpened = new PublicVisibilityCatalogDataSource({
+  source: source(),
+  productIds: [],
+  brandIds: [],
+  brandCategoryScopes: [{ brandId: "altep", categoryIds: ["boilers"] }]
+});
+assert.deepEqual((await categoriesOpened.listProducts()).products.map(item => item.id), ["P-4"]);
+assert.equal((await categoriesOpened.getProductBySlug("p-4")).product.id, "P-4");
+assert.equal(await categoriesOpened.getProductBySlug("p-5"), null, "unreviewed accessories stay hidden");
+assert.deepEqual((await categoriesOpened.loadBootstrap()).brandCounts, { altep: 1 });
+
+console.log(JSON.stringify({ status: "ok", suite: "catalog-visibility-qa", publicBrands: PUBLIC_BRAND_IDS, scopedBrands: PUBLIC_BRAND_CATEGORY_SCOPES.map(scope => scope.brandId) }));

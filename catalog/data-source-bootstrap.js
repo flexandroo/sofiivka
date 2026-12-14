@@ -5,6 +5,7 @@
   const runtimeConfig = window.SOFIEVKA_CATALOG_CONFIG || {};
   const publicProductIds = Array.isArray(runtimeConfig.publicProductIds) ? runtimeConfig.publicProductIds : null;
   const publicBrandIds = Array.isArray(runtimeConfig.publicBrandIds) ? runtimeConfig.publicBrandIds : null;
+  const publicBrandCategoryScopes = Array.isArray(runtimeConfig.publicBrandCategoryScopes) ? runtimeConfig.publicBrandCategoryScopes : null;
   const configuredSource = runtimeConfig.source == null || runtimeConfig.source === "" ? "local" : String(runtimeConfig.source);
   const override = query?.get("dataSource") || "";
   const localHost = typeof location === "object" && ["127.0.0.1", "localhost"].includes(location.hostname);
@@ -54,18 +55,18 @@
       import("/catalog/public-visibility-data-source.mjs?v=1")
     ]);
     const baseSource = new SupabaseCatalogDataSource({ client: createSofievkaSupabasePublicClient(config), cacheTtlMs: 300_000 });
-    const publicPolicyConfigured = publicProductIds !== null || publicBrandIds !== null;
+    const publicPolicyConfigured = publicProductIds !== null || publicBrandIds !== null || publicBrandCategoryScopes !== null;
     const source = !publicPolicyConfigured
       ? baseSource
-      : new PublicVisibilityCatalogDataSource({ source: baseSource, productIds: publicProductIds || [], brandIds: publicBrandIds || [] });
+      : new PublicVisibilityCatalogDataSource({ source: baseSource, productIds: publicProductIds || [], brandIds: publicBrandIds || [], brandCategoryScopes: publicBrandCategoryScopes || [] });
     const visibilityScope = !publicPolicyConfigured
       ? "all"
-      : `products:${(publicProductIds || []).join(",") || "none"};brands:${(publicBrandIds || []).join(",") || "none"}`;
+      : `products:${(publicProductIds || []).join(",") || "none"};brands:${(publicBrandIds || []).join(",") || "none"};brand-categories:${JSON.stringify(publicBrandCategoryScopes || [])}`;
     return { source, cacheScope: `${config.url}:public:${visibilityScope}` };
   }
 
   async function loadLocalSnapshot() {
-    if (publicProductIds === null && publicBrandIds === null) return window.sofievkaCatalogSnapshot;
+    if (publicProductIds === null && publicBrandIds === null && publicBrandCategoryScopes === null) return window.sofievkaCatalogSnapshot;
     const [{ LocalCatalogDataSource }, { PublicVisibilityCatalogDataSource }] = await Promise.all([
       import("/catalog/local-data-source.mjs?v=1"),
       import("/catalog/public-visibility-data-source.mjs?v=1")
@@ -75,7 +76,7 @@
     // accidentally shrink the public listing in local/QA builds.
     const initialSnapshot = window.sofievkaCatalogSnapshot;
     const baseSource = new LocalCatalogDataSource({ snapshotProvider: () => initialSnapshot, publicOnly: true });
-    const source = new PublicVisibilityCatalogDataSource({ source: baseSource, productIds: publicProductIds || [], brandIds: publicBrandIds || [] });
+    const source = new PublicVisibilityCatalogDataSource({ source: baseSource, productIds: publicProductIds || [], brandIds: publicBrandIds || [], brandCategoryScopes: publicBrandCategoryScopes || [] });
     const snapshot = await source.loadCatalogSnapshot();
     window.sofievkaCatalogScopedDataSource = source;
     if (typeof window.sofievkaInstallCatalogSnapshot !== "function") throw new Error("Catalog runtime installer is unavailable.");

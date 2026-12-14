@@ -6,7 +6,7 @@ import { transform } from "esbuild";
 import { POST_BASES, resolveSiteUrl, staticPagePaths, writeSeoFiles } from "./generate-sitemap.mjs";
 import { framePages, prerenderCompanyPages } from "./prerender-company-pages.mjs";
 import { escapeHtml, faqSchema, organizationSchema, schemaMarkup, seoText, snippetTitle } from "../lib/seo-meta.mjs";
-import { PUBLIC_BRAND_IDS, PUBLIC_PRODUCT_IDS } from "../catalog/public-product-ids.mjs";
+import { PUBLIC_BRAND_CATEGORY_SCOPES, PUBLIC_BRAND_IDS, PUBLIC_PRODUCT_IDS } from "../catalog/public-product-ids.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const outputArgument = process.argv.find(argument => argument.startsWith("--output-dir="))?.split("=").slice(1).join("=") || "dist";
@@ -39,6 +39,7 @@ const config = {
   environment: deploymentEnvironment,
   publicProductIds: [...PUBLIC_PRODUCT_IDS],
   publicBrandIds: [...PUBLIC_BRAND_IDS],
+  publicBrandCategoryScopes: PUBLIC_BRAND_CATEGORY_SCOPES.map(scope => ({ brandId: scope.brandId, categoryIds: [...scope.categoryIds] })),
   supabase: null
 };
 

@@ -11,6 +11,8 @@ export class PublicVisibilityCatalogDataSource extends CatalogDataSource {
   #idSet;
   #brandIds;
   #brandIdSet;
+  #brandCategoryScopes;
+  #categoriesByBrand;
   #cardsPromise = null;
 
   constructor(options = {}) {
@@ -24,11 +26,14 @@ export class PublicVisibilityCatalogDataSource extends CatalogDataSource {
     this.#idSet = new Set(this.#ids);
     this.#brandIds = normalizeIds(options.brandIds);
     this.#brandIdSet = new Set(this.#brandIds);
+    this.#brandCategoryScopes = normalizeBrandCategoryScopes(options.brandCategoryScopes);
+    this.#categoriesByBrand = new Map(this.#brandCategoryScopes.map(scope => [scope.brandId, new Set(scope.categoryIds)]));
   }
 
   get lastMetrics() { return this.#source.lastMetrics || null; }
   get publicProductIds() { return Object.freeze([...this.#ids]); }
   get publicBrandIds() { return Object.freeze([...this.#brandIds]); }
+  get publicBrandCategoryScopes() { return this.#brandCategoryScopes; }
 
   clearCache() {
     this.#cardsPromise = null;
@@ -160,11 +165,13 @@ export class PublicVisibilityCatalogDataSource extends CatalogDataSource {
   }
 
   #hasPolicyEntries() {
-    return this.#ids.length > 0 || this.#brandIds.length > 0;
+    return this.#ids.length > 0 || this.#brandIds.length > 0 || this.#brandCategoryScopes.length > 0;
   }
 
   #isAllowed(product) {
-    return Boolean(product && (this.#idSet.has(product.id) || this.#brandIdSet.has(product.brandId)));
+    return Boolean(product && (this.#idSet.has(product.id)
+      || this.#brandIdSet.has(product.brandId)
+      || this.#categoriesByBrand.get(product.brandId)?.has(product.primaryCategoryId)));
   }
 
   async #loadCards(options = {}) {
@@ -172,7 +179,8 @@ export class PublicVisibilityCatalogDataSource extends CatalogDataSource {
     if (!this.#cardsPromise || options.force) {
       this.#cardsPromise = Promise.all([
         this.#ids.length ? this.#source.getProductsByIds(this.#ids, options).then(result => result?.products || []) : EMPTY_PRODUCTS,
-        this.#brandIds.length ? this.#loadBrandCards(options) : EMPTY_PRODUCTS
+        this.#brandIds.length ? this.#loadBrandCards(this.#brandIds, null, options) : EMPTY_PRODUCTS,
+        ...this.#brandCategoryScopes.map(scope => this.#loadBrandCards([scope.brandId], scope.categoryIds, options))
       ]).then(groups => {
         const products = new Map();
         for (const product of groups.flat()) if (this.#isAllowed(product)) products.set(product.id, product);
@@ -185,11 +193,11 @@ export class PublicVisibilityCatalogDataSource extends CatalogDataSource {
     return this.#cardsPromise;
   }
 
-  async #loadBrandCards(options) {
+  async #loadBrandCards(brandIds, categoryIds, options) {
     const products = [];
     const seen = new Set();
     for (let page = 1; page <= MAX_PUBLIC_PAGES; page += 1) {
-      const result = await this.#source.listProducts({ brandIds: this.#brandIds, page, pageSize: PUBLIC_PAGE_SIZE }, options);
+      const result = await this.#source.listProducts({ brandIds, categoryIds: categoryIds || [], page, pageSize: PUBLIC_PAGE_SIZE }, options);
       if (!Array.isArray(result?.products) || typeof result.hasMore !== "boolean") {
         throw new Error(`Public brand catalogue page ${page} is invalid`);
       }
@@ -206,6 +214,22 @@ export class PublicVisibilityCatalogDataSource extends CatalogDataSource {
 
 function normalizeIds(values) {
   return [...new Set((Array.isArray(values) ? values : []).map(String).map(value => value.trim()).filter(Boolean))];
+}
+
+function normalizeBrandCategoryScopes(values) {
+  const byBrand = new Map();
+  for (const value of Array.isArray(values) ? values : []) {
+    const brandId = String(value?.brandId || "").trim();
+    const categoryIds = normalizeIds(value?.categoryIds);
+    if (!brandId || !categoryIds.length) continue;
+    const categories = byBrand.get(brandId) || new Set();
+    for (const categoryId of categoryIds) categories.add(categoryId);
+    byBrand.set(brandId, categories);
+  }
+  return Object.freeze([...byBrand].map(([brandId, categories]) => Object.freeze({
+    brandId,
+    categoryIds: Object.freeze([...categories])
+  })));
 }
 
 function emptyListing(query) {

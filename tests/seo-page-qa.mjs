@@ -197,6 +197,17 @@ const openedProduct = await resolvePage({ kind: "product", slug: "kotel-1", orig
 assert.ok(openedProduct.page);
 const openedBrandProduct = await resolvePage({ kind: "product", slug: "kotel-1", origin, rpc: rpcWith({ get_catalog_product_by_slug: () => ({ product }) }), allowedProductIds: [], allowedBrandIds: ["wilo"] });
 assert.ok(openedBrandProduct.page);
+const openedBrandCategoryProduct = await resolvePage({
+  kind: "product", slug: "kotel-1", origin,
+  rpc: rpcWith({ get_catalog_product_by_slug: () => ({ product }) }),
+  allowedProductIds: [], allowedBrandIds: [], allowedBrandCategoryScopes: [{ brandId: "wilo", categoryIds: ["boilers"] }]
+});
+assert.ok(openedBrandCategoryProduct.page);
+assert.equal((await resolvePage({
+  kind: "product", slug: "kotel-1", origin,
+  rpc: rpcWith({ get_catalog_product_by_slug: () => ({ product: { ...product, primaryCategoryId: "empty" } }) }),
+  allowedProductIds: [], allowedBrandIds: [], allowedBrandCategoryScopes: [{ brandId: "wilo", categoryIds: ["boilers"] }]
+})).missing, true, "other categories from a partially opened brand stay hidden");
 const openedBrandCategory = await resolvePage({
   kind: "catalog", path: "heating/boilers", origin,
   rpc: rpcWith({ get_catalog_products: body => body.brand_ids ? { products: [product], total: 1, hasMore: false } : { products: [], total: 0 } }),
