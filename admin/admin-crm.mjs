@@ -17,10 +17,18 @@ const LEAD_STATUS = Object.freeze({
   new: { label: "Нове", tone: "warning" },
   in_progress: { label: "В роботі", tone: "info" },
   done: { label: "Опрацьовано", tone: "success" },
+  cancelled: { label: "Скасовано", tone: "" },
   spam: { label: "Спам", tone: "" }
 });
 const LEAD_TYPE = Object.freeze({ contact: "Звернення", partner_spec: "Специфікація", callback: "Дзвінок" });
 const DELIVERY = Object.freeze({ carrier: "Перевізник", pickup: "Самовивіз" });
+const PAYMENT_METHOD = Object.freeze({
+  after_confirmation: "Після підтвердження менеджером",
+  cash_on_pickup: "Готівкою при отриманні",
+  cash_on_delivery: "Післяплата",
+  bank_transfer: "Оплата на рахунок",
+  online: "Онлайн-оплата"
+});
 const PRICE_STATUS = Object.freeze({ known: "", on_request: "за запитом", unknown: "ціна не вказана" });
 
 // ---------------------------------------------------------------------------
@@ -125,6 +133,7 @@ function renderOrderDetail({ api, detail }) {
               ${selectField("status", "Статус", ORDER_STATUS, order.status)}
               ${staffField(detail.staff, order.assignedTo)}
               ${selectField("deliveryMethod", "Отримання", DELIVERY_OPTIONS, order.deliveryMethod)}
+              ${selectField("paymentMethod", "Оплата", Object.fromEntries(Object.entries(PAYMENT_METHOD).map(([key, label]) => [key, { label }])), order.paymentMethod || "after_confirmation")}
               ${textField("deliveryCity", "Місто", order.deliveryCity, 120)}
               <label class="admin-field admin-field--full"><span data-delivery-point-label>${deliveryPointLabel(order.deliveryMethod)}</span><input name="deliveryPoint" value="${escape(order.deliveryPoint || "")}" maxlength="240"></label>
               <label class="admin-field admin-field--full"><span>Коментар менеджера</span><textarea name="managerComment" maxlength="8000">${escape(order.managerComment)}</textarea></label>
@@ -145,7 +154,7 @@ function renderOrderDetail({ api, detail }) {
       bindDetail(container, {
         save: patch => api.crm.updateOrder(order.number, patch, order.updatedAt),
         note: text => api.crm.addNote("order", order.number, text),
-        fields: ["status", "assignedTo", "deliveryMethod", "deliveryCity", "deliveryPoint", "managerComment"]
+        fields: ["status", "assignedTo", "deliveryMethod", "paymentMethod", "deliveryCity", "deliveryPoint", "managerComment"]
       });
       bindDeliveryLabel(container);
       bindLinesEdit(container, { api, order, items });
@@ -262,6 +271,7 @@ export async function createOrderCreateView({ api, search = location.search, sig
               <header class="admin-panel__head"><div><p class="admin-kicker">ОТРИМАННЯ</p><h2>Доставка й коментарі</h2></div></header>
               <div class="admin-form-grid">
                 ${selectField("delivery", "Отримання", DELIVERY_OPTIONS, "carrier")}
+                ${selectField("paymentMethod", "Оплата", Object.fromEntries(Object.entries(PAYMENT_METHOD).map(([key, label]) => [key, { label }])), "after_confirmation")}
                 <label class="admin-field"><span>Місто</span><input name="city" maxlength="120" autocomplete="off" value="${escape(prefill?.city || "")}"></label>
                 <label class="admin-field admin-field--full"><span data-delivery-point-label>${deliveryPointLabel("carrier")}</span><input name="deliveryPoint" maxlength="240" autocomplete="off"></label>
                 <label class="admin-field admin-field--full"><span>Коментар клієнта</span><textarea name="comment" maxlength="4000" placeholder="Що просив клієнт, зручний час доставки…"></textarea></label>
@@ -318,7 +328,7 @@ function bindOrderCreate(container, { api }) {
       const result = await api.crm.createOrder({
         name: value("name"), phone: value("phone"), email: value("email"), company: value("company"),
         delivery: value("delivery"), city: value("city"), deliveryPoint: value("deliveryPoint"),
-        comment: value("comment"), managerComment: value("managerComment"), status: value("status"), lines
+        paymentMethod: value("paymentMethod"), comment: value("comment"), managerComment: value("managerComment"), status: value("status"), lines
       });
       showToast(container, `Замовлення № ${result.order.number} створено.`);
       setTimeout(() => goTo(`/admin/orders/${result.order.number}`, { replace: true }), 350);
@@ -358,6 +368,7 @@ export async function createOrderPrintView({ api, orderNumber, signal }) {
     ["Телефон", prettyPhone(order.contactPhone)],
     order.contactEmail ? ["Email", order.contactEmail] : null,
     ["Отримання", [DELIVERY[order.deliveryMethod], order.deliveryCity].filter(Boolean).join(", ")],
+    ["Оплата", PAYMENT_METHOD[order.paymentMethod || "after_confirmation"] || order.paymentMethod],
     order.deliveryPoint ? [deliveryPointLabel(order.deliveryMethod), order.deliveryPoint] : null
   ].filter(Boolean);
   const html = `

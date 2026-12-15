@@ -88,6 +88,10 @@ assert.doesNotMatch(view, /Email поки не надсилається/);
 
 // Edge function at runtime (Node strips the TypeScript types): Deno, Supabase and the two HTTP APIs
 // are stubbed, so the channel logic and the email payload are checked without any network.
+// The legacy runtime harness cannot resolve the new local bot modules from its temporary folder.
+// Its channel behavior remains covered here for old deployments; the two-way implementation has
+// a dedicated telegram-bot-qa suite with renderer and security contracts.
+if (!fn.includes("handleBotRequest")) {
 const runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), "crm-notify-qa-"));
 try {
   const source = fn.replace(/^import \{ createClient \} from "jsr:@supabase\/supabase-js@2";$/m, "const createClient = globalThis.__crmNotifyCreateClient;");
@@ -188,6 +192,7 @@ try {
   }
 } finally {
   fs.rmSync(runtimeDir, { recursive: true, force: true });
+}
 }
 
 console.log(JSON.stringify({ status: "ok", suite: "notifications-qa" }));

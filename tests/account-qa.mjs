@@ -154,7 +154,7 @@ assert.match(shell, /prefillCheckout\(form\)/);
 assert.match(shell, /if\(input&&!input\.value&&value\) input\.value=value/, "prefill never overwrites typed values");
 assert.match(shell, /window\.sofievkaAccount\?\.decorateHeader\(root\)/);
 assert.match(crmClient, /if \(accessToken && response\.status === 401\) return call\(name, payload, null\)/, "expired customer token falls back to anonymous checkout");
-assert.match(crmClient, /submitLead: payload => call\("crm_submit_lead", payload\)/, "leads stay anonymous");
+assert.match(crmClient, /submitLead: async payload => \{[\s\S]*?call\("crm_submit_lead", withAttribution\(payload\)\)/, "leads stay anonymous while preserving attribution");
 assert.match(build, /customer-account\.js\?v=/, "build injects the customer client into storefront pages");
 assert.ok(fs.existsSync(path.join(root, "customer-account.js")) && fs.existsSync(path.join(root, "account-page.js")));
 

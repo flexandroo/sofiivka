@@ -76,12 +76,12 @@ export async function createSettingsView({ api, signal }) {
       </form>
 
       <form class="admin-panel" data-settings-form="notifications">
-        <header class="admin-panel__head"><div><p class="admin-kicker">СПОВІЩЕННЯ</p><h2>Кому повідомляти про нові замовлення</h2></div></header>
+        <header class="admin-panel__head"><div><p class="admin-kicker">СПОВІЩЕННЯ</p><h2>Telegram CRM та email</h2></div></header>
         <div class="admin-form-grid">
           ${textArea("emails", "Email (кожен з нового рядка)", (notifications.value?.emails || []).join("\n"), 2600)}
           ${textArea("telegramChatIds", "Telegram chat id (кожен з нового рядка)", (notifications.value?.telegramChatIds || []).join("\n"), 260)}
           ${checkbox("notifyOrders", "Повідомляти про замовлення", notifications.value?.notifyOrders !== false)}
-          ${checkbox("notifyLeads", "Повідомляти про заявки на дзвінок", notifications.value?.notifyLeads !== false)}
+          ${checkbox("notifyLeads", "Повідомляти про всі заявки", notifications.value?.notifyLeads !== false)}
         </div>
         <div class="admin-notify-status" data-notify-status><p class="admin-panel-note">Перевіряємо стан відправки…</p></div>
         ${saveBar(canEdit, notifications.updatedAt)}
@@ -363,7 +363,10 @@ function escape(value) {
 const NOTIFY_STATUS = Object.freeze({
   queued: ["У черзі", "info"], sent: ["Надіслано", "success"], skipped: ["Пропущено", "warning"], error: ["Помилка", "danger"]
 });
-const NOTIFY_KIND = Object.freeze({ order: "Замовлення", lead: "Заявка", test: "Тест" });
+const NOTIFY_KIND = Object.freeze({
+  order: "Нове замовлення", order_update: "Оновлення замовлення",
+  lead: "Нова заявка", lead_update: "Оновлення заявки", test: "Тест"
+});
 
 function bindNotificationStatus(container, { api, canEdit }) {
   const box = container.querySelector("[data-notify-status]");
@@ -385,7 +388,7 @@ function bindNotificationStatus(container, { api, canEdit }) {
     box.insertAdjacentHTML("beforeend", `
       <div class="admin-notify-status__head">
         <p>${status.configured
-          ? `<span class="admin-status admin-status--success">${icon("check")} Підключено</span> Сповіщення йдуть через функцію crm-notify: у Telegram на збережені chat id і листом на збережені email (якщо у функції задано RESEND_API_KEY і NOTIFY_EMAIL_FROM). Тест іде тим самим отримувачам; пропущений канал видно в журналі.`
+          ? `<span class="admin-status admin-status--success">${icon("check")} Підключено</span> Нові замовлення й заявки надходять у Telegram та email. Telegram-картки оновлюються після зміни відповідального, статусу або коментаря; email надсилається лише для нових записів.`
           : `<span class="admin-status admin-status--warning">${icon("warning")} Не підключено</span> Отримувачі зберігаються, але відправки немає. Бракує: ${escape(missing.join(", "))}. Інструкція: docs/notifications-setup.md.`}</p>
         <button class="admin-button admin-button--secondary" type="button" data-notify-test ${status.configured ? "" : "disabled"}>Надіслати тестове повідомлення</button>
       </div>

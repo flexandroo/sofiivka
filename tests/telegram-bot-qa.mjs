@@ -1,0 +1,88 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const read = relative => fs.readFileSync(path.join(root, relative), "utf8");
+const migration = read("supabase/migrations/20261215155237_telegram_crm_bot_v1.sql");
+const index = read("supabase/functions/crm-notify/index.ts");
+const bot = read("supabase/functions/crm-notify/bot.ts");
+const renderSource = read("supabase/functions/crm-notify/render.ts");
+const crm = read("admin/admin-crm.mjs");
+const staff = read("admin/admin-staff.mjs");
+const api = read("admin/admin-api.mjs");
+const account = read("account-page.js");
+
+// Data model and isolation.
+for (const table of ["crm_telegram_accounts", "crm_telegram_link_codes", "crm_telegram_message_links", "crm_telegram_updates"]) {
+  assert.match(migration, new RegExp(`create table public\\.${table}`));
+  assert.match(migration, new RegExp(`alter table public\\.${table} enable row level security`));
+}
+assert.match(migration, /payment_method text not null default 'after_confirmation'/);
+assert.match(migration, /alter type public\.crm_lead_status add value if not exists 'cancelled'/);
+assert.match(migration, /revoke all on function public\.telegram_crm_action\(bigint, text, bigint, text, text\) from public, anon, authenticated/);
+assert.match(migration, /grant execute on function public\.telegram_crm_action\(bigint, text, bigint, text, text\) to service_role/);
+assert.match(migration, /profile\.active and profile\.role in \('owner', 'admin', 'manager'\)/);
+assert.match(migration, /for update/, "claim and status transitions lock the CRM row");
+assert.match(migration, /Замовлення вже взяв у роботу/);
+assert.match(migration, /Спочатку візьміть замовлення в роботу/);
+assert.match(migration, /crm_activity_notify after insert on public\.crm_activity/);
+assert.match(migration, /order_update/);
+assert.match(migration, /lead_update/);
+
+// Webhook verification, idempotency, message edits and guarded callbacks.
+assert.match(index, /handleBotRequest/);
+assert.match(bot, /TELEGRAM_WEBHOOK_SECRET/);
+assert.match(bot, /setWebhook/);
+assert.match(bot, /X-Telegram-Bot-Api-Secret-Token/);
+assert.match(bot, /crm_telegram_updates/);
+assert.match(bot, /editMessageText/);
+assert.match(bot, /answerCallbackQuery/);
+assert.match(bot, /telegram_crm_action/);
+assert.match(bot, /telegram_link_staff/);
+assert.match(bot, /\/mine/);
+assert.match(bot, /\/new/);
+assert.doesNotMatch(bot, /service[_-]?role[^\n]*NEXT_PUBLIC/i);
+
+// Admin wiring for payment and self-service Telegram linking.
+assert.match(crm, /paymentMethod/);
+assert.match(crm, /Після підтвердження менеджером/);
+assert.match(crm, /cancelled: \{ label: "Скасовано"/);
+assert.match(api, /admin_telegram_connection/);
+assert.match(api, /admin_telegram_create_link_code/);
+assert.match(api, /admin_telegram_disconnect/);
+assert.match(staff, /data-telegram-code/);
+assert.match(staff, /\/start \$\{result\.code\}/);
+assert.match(account, /PAYMENT_METHOD\[order\.paymentMethod\]/);
+assert.match(migration, /'paymentMethod', (?:o|crm_order)\.payment_method/);
+assert.match(migration, /'utm', target\.utm/);
+assert.match(migration, /'saleUnit', item\.sale_unit/);
+
+// Renderer: product list, payment, escaping and callback size.
+assert.match(renderSource, /<b>Товари<\/b>/);
+const renderModule = await import(pathToFileURL(path.join(root, "supabase/functions/crm-notify/render.ts")).href);
+const summary = {
+  entityType: "order", number: 1048, status: "new", contactName: "Іван <script>",
+  contactPhone: "+380501112233", deliveryMethod: "carrier", deliveryCity: "Київ",
+  deliveryPoint: "НП №4", paymentMethod: "cash_on_delivery", itemsCount: 2,
+  itemsTotal: 39800, discountAmount: 0, assignedTo: null,
+  items: [
+    { sku: "BAXI-24", title: "Котел BAXI <b>ECO</b>", quantity: 1, unitAmount: 31200, lineTotal: 31200 },
+    { sku: "GR-25", title: "Насос Grundfos", quantity: 2, unitAmount: 4300, lineTotal: 8600 }
+  ]
+};
+const card = renderModule.renderCard(summary, "https://sofievka.vercel.app");
+assert.match(card, /Котел BAXI &lt;b&gt;ECO&lt;\/b&gt;/);
+assert.match(card, /Післяплата/);
+assert.match(card, /2 × 4[\s ]?300 грн = 8[\s ]?600 грн/);
+assert.doesNotMatch(card, /<script>/);
+const keyboard = renderModule.actionKeyboard(summary, "https://sofievka.vercel.app");
+const callbacks = keyboard.inline_keyboard.flat().map(button => button.callback_data).filter(Boolean);
+assert.ok(callbacks.includes("c:o:1048"));
+assert.ok(callbacks.every(value => new TextEncoder().encode(value).length <= 64));
+const claimedKeyboard = renderModule.actionKeyboard({ ...summary, assignedTo: "staff-1", assignedName: "Олена" }, "https://sofievka.vercel.app");
+const claimedCallbacks = claimedKeyboard.inline_keyboard.flat().map(button => button.callback_data).filter(Boolean);
+assert.ok(claimedCallbacks.includes("s:o:1048:confirmed"));
+
+console.log(JSON.stringify({ status: "ok", suite: "telegram-bot-qa" }));

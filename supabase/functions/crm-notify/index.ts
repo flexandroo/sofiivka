@@ -17,6 +17,7 @@
 //   ADMIN_BASE_URL      optional, default https://sofievka.vercel.app
 // Deploy: supabase functions deploy crm-notify --no-verify-jwt
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { handleBotRequest, isBotRequest } from "./bot.ts";
 
 const DEFAULT_ADMIN_BASE_URL = "https://sofievka.vercel.app";
 const RESEND_ENDPOINT = "https://api.resend.com/emails";
@@ -171,6 +172,9 @@ async function sendEmail(apiKey: string, from: string, to: string[], message: Me
 }
 
 Deno.serve(async request => {
+  // The new two-way handler owns authenticated database events and Telegram webhooks. The previous
+  // send-only implementation stays below as a safe fallback while the deployment is rolled out.
+  if (isBotRequest(request)) return handleBotRequest(request);
   if (request.method !== "POST") return json({ message: "Method not allowed" }, 405);
   const expected = Deno.env.get("CRM_NOTIFY_SECRET") || "";
   if (expected.length < 16 || !sameSecret(request.headers.get("x-crm-notify-secret") || "", expected)) {

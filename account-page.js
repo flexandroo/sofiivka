@@ -12,6 +12,13 @@
     completed: { label: "Виконано", tone: "done" },
     cancelled: { label: "Скасовано", tone: "muted" }
   });
+  const PAYMENT_METHOD = Object.freeze({
+    after_confirmation: "Після підтвердження менеджером",
+    cash_on_pickup: "Готівкою при самовивозі",
+    cash_on_delivery: "Післяплата",
+    bank_transfer: "Оплата за рахунком",
+    online: "Онлайн-оплата"
+  });
   const CART_KEY = "sofievka-cart";
   const MIN_PASSWORD = 8;
 
@@ -276,6 +283,7 @@
         <dl class="account-facts">
           <div><dt>Дата</dt><dd>${esc(formatDate(order.createdAt))}</dd></div>
           <div><dt>Отримання</dt><dd>${delivery}</dd></div>
+          <div><dt>Оплата</dt><dd>${esc(PAYMENT_METHOD[order.paymentMethod] || PAYMENT_METHOD.after_confirmation)}</dd></div>
           <div><dt>Контакт</dt><dd>${esc(order.contactName || "")}${order.contactPhone ? `<br>${esc(order.contactPhone)}` : ""}</dd></div>
           ${order.customerComment ? `<div><dt>Коментар</dt><dd>${esc(order.customerComment)}</dd></div>` : ""}
         </dl>

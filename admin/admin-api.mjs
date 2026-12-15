@@ -330,6 +330,12 @@ export function createAdminApi(config, getAccessToken, { fetchImplementation = g
     }
   });
 
+  const telegram = Object.freeze({
+    connection: ({ signal } = {}) => rpc("admin_telegram_connection", {}, signal),
+    createLinkCode: () => rpc("admin_telegram_create_link_code", {}),
+    disconnect: () => rpc("admin_telegram_disconnect", {})
+  });
+
   // Prices and stock: CSV export and the batched price import (/admin/products/import)
   const prices = Object.freeze({
     exportProducts: (filters = {}, page = 1, pageSize = 1000) => rpc("admin_export_products", {
@@ -424,6 +430,7 @@ export function createAdminApi(config, getAccessToken, { fetchImplementation = g
   return Object.freeze({
     crm,
     staff,
+    telegram,
     promoCodes,
     changePassword,
     taxonomy,

@@ -69,7 +69,8 @@ export async function createStaffView({ api, signal }) {
   return { html, bind: container => bindStaff(container, api) };
 }
 
-export function createAccountView({ api, profile, email }) {
+export async function createAccountView({ api, profile, email }) {
+  const telegram = await api.telegram.connection().catch(() => ({ unavailable: true }));
   const html = `
     <section class="admin-crm-page admin-staff" data-account>
       <header class="admin-page-head"><div><p class="admin-kicker">ОБЛІКОВИЙ ЗАПИС</p><h1>${escape(profile.name)}</h1>
@@ -82,6 +83,15 @@ export function createAccountView({ api, profile, email }) {
         </div>
         <footer class="admin-crm-form-actions"><button class="admin-button admin-button--primary" type="submit">Змінити пароль</button></footer>
       </form>
+      <section class="admin-panel" data-telegram-account>
+        <header class="admin-panel__head"><div><p class="admin-kicker">TELEGRAM CRM</p><h2>Робочий бот</h2></div></header>
+        ${telegram.unavailable ? `<p class="admin-panel-note">Підключення Telegram ще не розгорнуто.</p>` : telegram.linked ? `
+          <p>Підключено до <strong>${escape(telegram.username ? `@${telegram.username}` : telegram.firstName || "Telegram")}</strong>. У боті доступні ваші активні задачі, коментарі та зміна статусів.</p>
+          <div class="admin-inline-actions"><button class="admin-button admin-button--secondary" type="button" data-telegram-disconnect>Від’єднати Telegram</button></div>` : `
+          <p>Створіть одноразовий код, відкрийте особистий чат із робочим ботом і надішліть команду <code>/start КОД</code>. Код діє 15 хвилин.</p>
+          <div class="admin-inline-actions"><button class="admin-button admin-button--primary" type="button" data-telegram-code>Створити код</button></div>
+          <div class="admin-staff-password" data-telegram-code-result hidden></div>`}
+      </section>
       <div class="admin-toast" role="status" aria-live="polite" hidden></div>
     </section>`;
   return { html, bind: container => bindAccount(container, api) };
@@ -104,6 +114,46 @@ function bindAccount(container, api) {
       showToast(container, error.message, true);
     } finally {
       button.disabled = false;
+    }
+  });
+
+  const codeButton = container.querySelector("[data-telegram-code]");
+  const codeBox = container.querySelector("[data-telegram-code-result]");
+  codeButton?.addEventListener("click", async () => {
+    codeButton.disabled = true;
+    try {
+      const result = await api.telegram.createLinkCode();
+      const command = `/start ${result.code}`;
+      codeBox.replaceChildren(
+        element("strong", "Одноразова команда для бота:"),
+        element("code", command),
+        Object.assign(element("button", "Копіювати"), {
+          type: "button", className: "admin-button admin-button--secondary",
+          onclick: async () => {
+            try { await navigator.clipboard.writeText(command); showToast(container, "Команду скопійовано."); }
+            catch { showToast(container, "Не вдалося скопіювати. Виділіть команду вручну.", true); }
+          }
+        })
+      );
+      codeBox.hidden = false;
+      codeButton.textContent = "Створити новий код";
+    } catch (error) {
+      showToast(container, error.message, true);
+    } finally {
+      codeButton.disabled = false;
+    }
+  });
+
+  container.querySelector("[data-telegram-disconnect]")?.addEventListener("click", async event => {
+    if (!window.confirm("Від’єднати Telegram від вашого профілю? Кнопки керування CRM перестануть працювати.")) return;
+    event.currentTarget.disabled = true;
+    try {
+      await api.telegram.disconnect();
+      showToast(container, "Telegram від’єднано.");
+      setTimeout(() => goTo(location.pathname, { replace: true }), 500);
+    } catch (error) {
+      showToast(container, error.message, true);
+      event.currentTarget.disabled = false;
     }
   });
 }
