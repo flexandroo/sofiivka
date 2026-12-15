@@ -6,7 +6,8 @@ import {
 
 const DEFAULT_ADMIN_BASE_URL = "https://sofievka.vercel.app";
 const RESEND_ENDPOINT = "https://api.resend.com/emails";
-let webhookEnsured = false;
+type WebhookStatus = { ok: true; username: string; url: string; pendingUpdateCount: number };
+let webhookStatus: WebhookStatus | null = null;
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -34,18 +35,29 @@ async function telegramApi(token: string, method: string, payload: Record<string
 }
 
 async function ensureTelegramWebhook(token: string) {
-  if (webhookEnsured) return true;
+  if (webhookStatus) return webhookStatus;
   const webhookSecret = Deno.env.get("TELEGRAM_WEBHOOK_SECRET") || "";
   const supabaseUrl = (Deno.env.get("SUPABASE_URL") || "").replace(/\/+$/, "");
-  if (!token || !webhookSecret || !supabaseUrl) return false;
+  if (!token) throw new Error("Не задано TELEGRAM_BOT_TOKEN.");
+  if (webhookSecret.length < 16) throw new Error("Не задано коректний TELEGRAM_WEBHOOK_SECRET.");
+  if (!supabaseUrl) throw new Error("Не задано SUPABASE_URL.");
+  const expectedUrl = `${supabaseUrl}/functions/v1/crm-notify`;
+  const bot = await telegramApi(token, "getMe", {});
   await telegramApi(token, "setWebhook", {
-    url: `${supabaseUrl}/functions/v1/crm-notify`,
+    url: expectedUrl,
     secret_token: webhookSecret,
     allowed_updates: ["message", "callback_query"],
     drop_pending_updates: false
   });
-  webhookEnsured = true;
-  return true;
+  const info = await telegramApi(token, "getWebhookInfo", {});
+  if (String(info.url || "") !== expectedUrl) throw new Error("Telegram не підтвердив адресу webhook.");
+  webhookStatus = {
+    ok: true,
+    username: String(bot.username || ""),
+    url: expectedUrl,
+    pendingUpdateCount: Number(info.pending_update_count || 0)
+  };
+  return webhookStatus;
 }
 
 async function loadSummary(service: any, entityType: EntityType, number: number) {
@@ -115,8 +127,8 @@ async function handleNotification(service: any, payload: Record<string, unknown>
   const kind = String(payload.kind || "");
   const number = Number(payload.number);
   const logId = Number(payload.logId) || null;
-  if (!["order", "order_update", "lead", "lead_update", "test"].includes(kind)
-      || (kind !== "test" && !(Number.isInteger(number) && number > 0))) return json({ message: "Bad request" }, 400);
+  if (!["order", "order_update", "lead", "lead_update", "test", "setup"].includes(kind)
+      || (!["test", "setup"].includes(kind) && !(Number.isInteger(number) && number > 0))) return json({ message: "Bad request" }, 400);
   const finish = async (status: "sent" | "error", reason: string, details: Record<string, unknown>) => {
     if (logId) await service.from("crm_notification_log")
       .update({ status, reason: clip(reason, 500), details, updated_at: new Date().toISOString() }).eq("id", logId);
@@ -124,7 +136,15 @@ async function handleNotification(service: any, payload: Record<string, unknown>
   };
   try {
     const token = Deno.env.get("TELEGRAM_BOT_TOKEN") || "";
-    if (token) await ensureTelegramWebhook(token).catch(() => false);
+    let webhook: WebhookStatus | null = null;
+    let webhookError = "";
+    try { webhook = await ensureTelegramWebhook(token); }
+    catch (error) { webhookError = clip((error as Error).message || "Не вдалося налаштувати webhook.", 300); }
+    if (kind === "setup") {
+      return webhook
+        ? json({ status: "ready", webhook })
+        : json({ status: "error", reason: webhookError }, 500);
+    }
     const resendKey = Deno.env.get("RESEND_API_KEY") || "";
     const emailFrom = (Deno.env.get("NOTIFY_EMAIL_FROM") || "").trim();
     const { data: setting } = await service.from("site_settings").select("value").eq("key", "notifications").maybeSingle();
@@ -140,7 +160,8 @@ async function handleNotification(service: any, payload: Record<string, unknown>
       })) : [];
       const email = resendKey && emailFrom && emails.length ? await sendEmail(resendKey, emailFrom, emails, "Тестове повідомлення — CRM Софіївка", body, logId) : null;
       const delivered = telegram.filter(item => item.ok).length + (email?.ok ? 1 : 0);
-      return delivered ? finish("sent", "", { telegram, email }) : finish("error", "Немає доступного каналу доставки.", { telegram, email });
+      return delivered ? finish("sent", webhookError, { telegram, email, webhook })
+        : finish("error", webhookError || "Немає доступного каналу доставки.", { telegram, email, webhook });
     }
     const entityType: EntityType = kind.startsWith("order") ? "order" : "lead";
     const summary = await loadSummary(service, entityType, number);
