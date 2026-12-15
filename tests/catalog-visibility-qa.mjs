@@ -48,7 +48,32 @@ const hidden = new PublicVisibilityCatalogDataSource({ source: source(), product
 
 assert.deepEqual(PUBLIC_PRODUCT_IDS, [], "no individual products are opened");
 assert.deepEqual(PUBLIC_BRAND_IDS, ["ecosoft", "termojet"], "only the selected brands are public");
-assert.deepEqual(PUBLIC_BRAND_CATEGORY_SCOPES.map(scope => scope.brandId), ["altep", "baxi", "buderus", "feniks", "focus", "grundfos", "wilo"]);
+assert.deepEqual(PUBLIC_BRAND_CATEGORY_SCOPES.map(scope => scope.brandId), ["altep", "baxi", "buderus", "feniks", "focus", "general-fittings", "grundfos", "hunter", "oxi", "rehau", "tech", "tekk", "tervix", "tweetop", "valrom", "wilo"]);
+const publicCategoriesByBrand = new Map(PUBLIC_BRAND_CATEGORY_SCOPES.map(scope => [scope.brandId, scope.categoryIds]));
+for (const [brandId, required] of Object.entries({
+  "general-fittings": ["pipe-fittings", "shutoff-valves"],
+  hunter: ["irrigation-controllers", "irrigation-rotors", "irrigation-drip"],
+  oxi: ["pellet-burners"],
+  rehau: ["water-heating-pipes", "pipe-fittings", "underfloor-heating", "district-heating-pipes"],
+  tech: ["heating-controllers", "room-thermostats", "smart-home-hubs"],
+  tekk: ["borehole-pumps", "pressure-boosting", "system-circulation-pumps"],
+  tervix: ["leak-protection"],
+  tweetop: ["water-heating-pipes", "pipe-fittings"],
+  valrom: ["external-sewer-pipes", "sewage-lifting-units", "wastewater-treatment"]
+})) {
+  assert.ok(required.every(categoryId => publicCategoriesByBrand.get(brandId)?.includes(categoryId)), `${brandId} exposes its main product groups`);
+}
+for (const [brandId, excluded] of Object.entries({
+  "general-fittings": ["pipe-installation-components"],
+  hunter: ["irrigation-tools", "irrigation-installation"],
+  rehau: ["pipe-installation-components", "sewer-installation-components"],
+  tech: ["smart-accessories"],
+  tekk: ["pump-accessories"],
+  tweetop: ["pipe-installation-tools", "pipe-installation-components", "underfloor-heating"],
+  valrom: ["sewer-installation-components"]
+})) {
+  assert.ok(excluded.every(categoryId => !publicCategoriesByBrand.get(brandId)?.includes(categoryId)), `${brandId} keeps accessories and installation products private`);
+}
 assert.equal((await hidden.loadBootstrap()).totalProducts, 0);
 assert.deepEqual((await hidden.loadBootstrap()).categoryCounts, {});
 assert.equal((await hidden.listProducts()).total, 0);
