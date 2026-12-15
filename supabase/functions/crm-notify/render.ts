@@ -119,6 +119,7 @@ export function actionKeyboard(summary: CrmSummary, base: string) {
     ]);
     rows.push([{ text: "🚫 Спам", callback_data: `s:${code}:${summary.number}:spam` }]);
   }
+  rows.push([{ text: "💬 Додати коментар", callback_data: `n:${code}:${summary.number}` }]);
   rows.push([{ text: "Відкрити в адмінці ↗", url: entityUrl(summary, base) }]);
   return { inline_keyboard: rows };
 }

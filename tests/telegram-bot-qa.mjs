@@ -5,7 +5,11 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = relative => fs.readFileSync(path.join(root, relative), "utf8");
-const migration = read("supabase/migrations/20261215155237_telegram_crm_bot_v1.sql");
+const migration = [
+  read("supabase/migrations/20261215155237_telegram_crm_bot_v1.sql"),
+  read("supabase/migrations/20261215163403_telegram_forum_topics_and_button_menu.sql"),
+  read("supabase/migrations/20261215164132_telegram_workspace_notification_routing.sql")
+].join("\n");
 const index = read("supabase/functions/crm-notify/index.ts");
 const bot = read("supabase/functions/crm-notify/bot.ts");
 const renderSource = read("supabase/functions/crm-notify/render.ts");
@@ -15,7 +19,7 @@ const api = read("admin/admin-api.mjs");
 const account = read("account-page.js");
 
 // Data model and isolation.
-for (const table of ["crm_telegram_accounts", "crm_telegram_link_codes", "crm_telegram_message_links", "crm_telegram_updates"]) {
+for (const table of ["crm_telegram_accounts", "crm_telegram_link_codes", "crm_telegram_message_links", "crm_telegram_updates", "crm_telegram_workspaces", "crm_telegram_pending_actions"]) {
   assert.match(migration, new RegExp(`create table public\\.${table}`));
   assert.match(migration, new RegExp(`alter table public\\.${table} enable row level security`));
 }
@@ -30,6 +34,12 @@ assert.match(migration, /Спочатку візьміть замовлення 
 assert.match(migration, /crm_activity_notify after insert on public\.crm_activity/);
 assert.match(migration, /order_update/);
 assert.match(migration, /lead_update/);
+assert.match(migration, /unique \(entity_type, entity_number, chat_id, message_thread_id\)/);
+assert.match(migration, /telegram_crm_queue\(bigint, text, text\)/);
+assert.match(migration, /queue_scope not in \('mine', 'new', 'all'\)/);
+assert.match(migration, /entity_filter not in \('order', 'lead'\)/);
+assert.match(migration, /chat_count \+ workspace_count \+ email_count = 0/);
+assert.match(migration, /'telegramWorkspaces', workspace_count/);
 
 // Webhook verification, idempotency, message edits and guarded callbacks.
 assert.match(index, /handleBotRequest/);
@@ -43,6 +53,14 @@ assert.match(bot, /X-Telegram-Bot-Api-Secret-Token/);
 assert.match(bot, /crm_telegram_updates/);
 assert.match(bot, /editMessageText/);
 assert.match(bot, /answerCallbackQuery/);
+assert.match(bot, /createForumTopic/);
+assert.match(bot, /my_chat_member/);
+assert.match(bot, /message_thread_id/);
+assert.match(bot, /is_persistent: true/);
+assert.match(bot, /🆕 Нові/);
+assert.match(bot, /🏢 Робоча група/);
+assert.match(bot, /crm_telegram_pending_actions/);
+assert.match(bot, /kind === "menu"/);
 assert.match(bot, /telegram_crm_action/);
 assert.match(bot, /telegram_link_staff/);
 assert.match(bot, /\/mine/);
@@ -84,6 +102,7 @@ assert.doesNotMatch(card, /<script>/);
 const keyboard = renderModule.actionKeyboard(summary, "https://sofievka.vercel.app");
 const callbacks = keyboard.inline_keyboard.flat().map(button => button.callback_data).filter(Boolean);
 assert.ok(callbacks.includes("c:o:1048"));
+assert.ok(callbacks.includes("n:o:1048"));
 assert.ok(callbacks.every(value => new TextEncoder().encode(value).length <= 64));
 const claimedKeyboard = renderModule.actionKeyboard({ ...summary, assignedTo: "staff-1", assignedName: "Олена" }, "https://sofievka.vercel.app");
 const claimedCallbacks = claimedKeyboard.inline_keyboard.flat().map(button => button.callback_data).filter(Boolean);
