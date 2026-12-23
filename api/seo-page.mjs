@@ -442,6 +442,8 @@ function publicPolicy(publicProductIds, publicBrandIds, publicBrandCategoryScope
 async function visibleCatalog(rpc, bootstrap, publicProductIds, publicBrandIds, publicBrandCategoryScopes) {
   const policy = publicPolicy(publicProductIds, publicBrandIds, publicBrandCategoryScopes);
   if (!policy) return null;
+  const expected = [policy.ids, policy.brands, policy.scopes.map(scope => [scope.brandId, scope.categoryIds])];
+  if (JSON.stringify(bootstrap.storefrontScope) === JSON.stringify(expected)) return null;
   const cacheKey = `${bootstrap.version || "unversioned"}:products:${policy.ids.join(",")};brands:${policy.brands.join(",")};brand-categories:${JSON.stringify(policy.scopes)}`;
   if (memory.visibleCatalogs.has(cacheKey)) return memory.visibleCatalogs.get(cacheKey);
   const request = (async () => {
@@ -599,9 +601,10 @@ export async function resolvePage({ kind, slug, id, path, postKind, legacyPath =
     if (legacyPath || normalized !== segments.join("/")) return { redirect: `${taxonomy.pathOf(category)}${search}` };
     const visible = await visibleCatalog(rpc, bootstrap, allowedIds, allowedBrands, allowedScopes);
     if (visible) {
-      const products = productsInCategory(visible.products, bootstrap.categories, category.id).slice(0, LISTING_SIZE);
-      const minimumPricing = products.map(product => product.pricing).filter(pricing => Number(pricing?.amount) > 0).sort((left, right) => left.amount - right.amount)[0];
-      return { page: renderCategory({ category, products, minimumPricing, total: products.length, bootstrap: visible.bootstrap, origin, filtered }) };
+      const matching = productsInCategory(visible.products, bootstrap.categories, category.id);
+      const products = matching.slice(0, LISTING_SIZE);
+      const minimumPricing = matching.map(product => product.pricing).filter(pricing => Number(pricing?.amount) > 0).sort((left, right) => left.amount - right.amount)[0];
+      return { page: renderCategory({ category, products, minimumPricing, total: matching.length, bootstrap: visible.bootstrap, origin, filtered }) };
     }
     const scope = { scope_category: category.id };
     const needsMinimum = !filtered && (categoryEditorial.landings[category.id] || (category.seo?.title || category.metaTitle || "").includes("{min}"));

@@ -390,32 +390,34 @@ function renderDashboard(data, salesHtml = "") {
     </div>
     ${salesHtml}
     <section class="admin-metrics" aria-labelledby="catalog-state-title">
-      <header><h2 id="catalog-state-title">Стан даних</h2><span class="admin-status admin-status--success">${icon("check")}Синхронізовано</span></header>
+      <header><h2 id="catalog-state-title">Стан даних</h2>${data.failed.length ? `<span class="admin-status" role="status">Недоступні показники · ${escapeHtml(data.failed.join(", "))}</span>` : `<span class="admin-status admin-status--success">${icon("check")}Оновлено</span>`}</header>
       <dl>
-        ${metric("Товарів", data.products, "Канонічний каталог")}
-        ${metric("Опубліковано", data.published, `${number(data.products - data.published)} непублічний запис`)}
-        ${metric("Без ціни", data.noPrice, "Потрібне комерційне уточнення", "warning")}
-        ${metric("Невідомий залишок", data.unknownInventory, "Статус постачання відсутній", "warning")}
-        ${metric("Mapping review", data.categoryReviews, data.categoryReviews === null ? "Недоступно для цієї ролі" : "Категорії для ручної перевірки", data.categoryReviews ? "warning" : "")}
-        ${metric("Брендів", data.brands, "Активний довідник")}
+        ${metric("Товарів", data.products, "Усі записи в адмінці")}
+        ${metric("На сайті", data.visible, data.visible == null ? "Дані недоступні" : `Поза добіркою ще ${number(data.published - data.visible)} опублікованих`)}
+        ${metric("Без ціни", data.noPrice, "Серед товарів на сайті", "warning")}
+        ${metric("Невідомий залишок", data.unknownInventory, "Серед товарів на сайті", "warning")}
+        ${metric("Перевірка категорій", data.categoryReviews, data.categoryReviews === null ? "Недоступно для цієї ролі" : "Категорії для ручної перевірки", data.categoryReviews ? "warning" : "")}
+        ${metric("Брендів", data.brands, "Представлено на сайті")}
       </dl>
     </section>
     <div class="admin-dashboard-grid">
       <section class="admin-panel" aria-labelledby="quality-title">
         <header class="admin-panel__head"><div><p class="admin-kicker">ПРІОРИТЕТИ</p><h2 id="quality-title">Якість каталогу</h2></div><a href="/admin/products" data-admin-link>Усі товари${icon("arrow")}</a></header>
         <div class="admin-data-list">
-          ${qualityRow("Ціни", "Без підтвердженої ціни", data.noPrice, data.products, "Високий вплив")}
-          ${qualityRow("Наявність", "Невідомий складський статус", data.unknownInventory, data.products, "Потрібне джерело")}
-          ${qualityRow("Таксономія", "Рішення mapping review", data.categoryReviews, data.products, data.categoryReviews === null ? "Обмежено роллю" : "Ручна перевірка")}
+          ${qualityRow("Ціни", "Без підтвердженої ціни", data.noPrice, data.visible, "Високий вплив")}
+          ${qualityRow("Наявність", "Невідомий складський статус", data.unknownInventory, data.visible, "Потрібне джерело")}
+          ${qualityRow("Фото", "Немає зображення", data.missingImages, data.visible, "Додати фото")}
+          ${qualityRow("Фільтри", "Без характеристик для фільтрів", data.missingFilters, data.visible, "Заповнити параметри")}
+          ${qualityRow("Категорії", "Перевірка відповідності", data.categoryReviews, data.products, data.categoryReviews === null ? "Обмежено роллю" : "Ручна перевірка")}
         </div>
       </section>
       <aside class="admin-panel admin-release" aria-labelledby="release-title">
         <header class="admin-panel__head"><div><p class="admin-kicker">ДЖЕРЕЛО</p><h2 id="release-title">Останнє оновлення</h2></div></header>
         <dl>
           <div><dt>Середовище</dt><dd>${escapeHtml(environment.name)}</dd></div>
-          <div><dt>Project ref</dt><dd><code>${environment.projectRef}</code></dd></div>
-          <div><dt>Catalog version</dt><dd>${escapeHtml(shortVersion(version) || "Поточна")}</dd></div>
-          <div><dt>Import</dt><dd>${data.lastImport ? escapeHtml(data.lastImport.status) : "Недоступно для ролі"}</dd></div>
+          <div><dt>Проєкт</dt><dd><code>${environment.projectRef}</code></dd></div>
+          <div><dt>Версія каталогу</dt><dd>${escapeHtml(shortVersion(version) || "—")}</dd></div>
+          <div><dt>Імпорт</dt><dd>${data.lastImport ? escapeHtml(data.lastImport.status) : "Немає даних"}</dd></div>
           <div><dt>Завершено</dt><dd>${importDate ? formatDateTime(importDate) : "—"}</dd></div>
         </dl>
       </aside>

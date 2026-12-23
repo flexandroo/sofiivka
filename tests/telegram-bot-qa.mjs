@@ -108,4 +108,37 @@ const claimedKeyboard = renderModule.actionKeyboard({ ...summary, assignedTo: "s
 const claimedCallbacks = claimedKeyboard.inline_keyboard.flat().map(button => button.callback_data).filter(Boolean);
 assert.ok(claimedCallbacks.includes("s:o:1048:confirmed"));
 
+// Run the webhook dispatcher with a fake service and Telegram transport. No network.
+const { stripTypeScriptTypes } = await import("node:module");
+const code = stripTypeScriptTypes(bot.slice(bot.indexOf("const DEFAULT_ADMIN_BASE_URL"), bot.indexOf("async function handleWebhook")));
+const sent = [];
+const called = [];
+const staffAccount = { telegram_user_id: 123, telegram_chat_id: 123, staff_role: "manager" };
+const fake = {
+  rpc: async name => {
+    called.push(name);
+    if (name === "_telegram_staff") return { data: [staffAccount] };
+    if (name === "telegram_crm_queue") return { data: [summary] };
+    assert.fail("Unexpected RPC " + name);
+  },
+  from: () => assert.fail("Unexpected table access")
+};
+const dispatch = new Function("fetch", "Deno", ...Object.keys(renderModule), code + "\nreturn processUpdate;")(
+  async (url, request) => {
+    sent.push(JSON.parse(request.body));
+    return { json: async () => ({ ok: true, result: {} }) };
+  },
+  { env: { get: () => "" } }, ...Object.values(renderModule)
+);
+const message = (id, text) => ({ message: { from: { id }, chat: { id, type: "private" }, text } });
+await dispatch(fake, "fake", message(777, "/order 1048"));
+await dispatch(fake, "fake", message(777, "/lead 1048"));
+await dispatch(fake, "fake", { callback_query: { id: "fake", from: { id: 777 }, data: "v:o:1048" } });
+assert.ok(called.every(name => name === "_telegram_staff"));
+assert.ok(sent.every(item => !item.text.includes("Іван")));
+await dispatch(fake, "fake", message(123, "🆕 Нові"));
+assert.equal(sent.at(-1).reply_markup.inline_keyboard[0][0].callback_data, "v:o:1048");
+await dispatch(fake, "fake", message(123, "Звичайне повідомлення"));
+assert.ok(!called.includes("telegram_crm_action"));
+
 console.log(JSON.stringify({ status: "ok", suite: "telegram-bot-qa" }));

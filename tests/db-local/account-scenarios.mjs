@@ -191,7 +191,7 @@ export async function run(db) {
   assert.ok(adminFunctions.length > 50, "admin RPC sweep found the admin API");
   for (const fn of adminFunctions) {
     const call = `select public.${fn.proname}(${fn.types.map(type => `null::${type}`).join(", ")}) as r`;
-    await expectError(customer(db, IVAN, call), /Not authorized|Недостатньо прав|можуть|Немає доступу|бачать|доступний|permission denied/, `customer calls ${fn.proname}`);
+    await expectError(customer(db, IVAN, call), /Not authorized|Недостатньо прав|можуть|Немає доступу|бачать|доступний|permission denied|Потрібен активний профіль працівника/, `customer calls ${fn.proname}`);
   }
   // Valid payloads too: the NULL role must not pass a NOT IN check.
   await expectError(customer(db, IVAN, "select public.admin_create_product($1) as r", [{

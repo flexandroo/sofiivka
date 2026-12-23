@@ -512,7 +512,12 @@
       </div>${pickupStores.length?`<div class="form-grid" data-pickup-fields style="margin-top:18px" hidden>
         <label class="field field--full"><span>Магазин самовивозу</span><select name="pickupStore">${pickupStores.map(store=>`<option value="${escapeHtml(store.city||store.title)}">${escapeHtml(`${store.city||store.title} — ${store.address}`)}</option>`).join("")}</select></label>
       </div>`:""}</section>
-      <section class="form-section"><h2>3. Оплата</h2><div class="choice-list"><label class="choice"><input type="radio" name="payment" value="confirm" checked><span><strong>${escapeHtml(checkoutSettings.paymentTitle)}</strong><small>${escapeHtml(checkoutSettings.paymentDescription)}</small></span></label></div>
+      <section class="form-section"><h2>3. Оплата</h2><div class="choice-list">
+        <label class="choice"><input type="radio" name="payment" value="after_confirmation" checked><span><strong>${escapeHtml(checkoutSettings.paymentTitle)}</strong><small>${escapeHtml(checkoutSettings.paymentDescription)}</small></span></label>
+        <label class="choice"><input type="radio" name="payment" value="bank_transfer"><span><strong>За рахунком</strong><small>Надішлемо реквізити після підтвердження замовлення.</small></span></label>
+        <label class="choice" data-payment-delivery="carrier"><input type="radio" name="payment" value="cash_on_delivery"><span><strong>При отриманні</strong><small>Менеджер підтвердить можливість післяплати для цих товарів.</small></span></label>
+        <label class="choice" data-payment-delivery="pickup"><input type="radio" name="payment" value="cash_on_pickup"><span><strong>У магазині при самовивозі</strong></span></label>
+      </div>
         <div class="checkout-promo" data-promo hidden><label for="checkout-promo">Промокод</label><div class="checkout-promo__row"><input id="checkout-promo" data-promo-input autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" placeholder="Якщо маєте промокод"><button class="button button--secondary" type="button" data-promo-apply>Застосувати</button></div><p class="checkout-promo__status" data-promo-status role="status" aria-live="polite"></p></div>
         <label class="field" style="margin-top:18px"><span>Коментар</span><textarea name="comment" maxlength="4000" placeholder="Питання щодо сумісності, доставки або документів"></textarea></label>
       </section>
@@ -550,7 +555,18 @@
     // With a carrier the city is required (AUD-061); hidden fields are never required.
     // .form-grid sets display:grid, which beats the hidden attribute, so the display is set here too.
     const showFields=(node,visible)=>{ if(!node) return; node.hidden=!visible; node.style.display=visible?"":"none"; };
-    const syncDelivery=()=>{ const method=form.querySelector('input[name="delivery"]:checked')?.value; showFields(carrierFields,method==="carrier"); for(const name of ["city","deliveryPoint"]){ const field=form.elements[name]; if(field) field.required=method==="carrier"; } showFields(pickupFields,method==="pickup"); };
+    const syncDelivery=()=>{
+      const method=form.querySelector('input[name="delivery"]:checked')?.value;
+      showFields(carrierFields,method==="carrier");
+      for(const name of ["city","deliveryPoint"]){ const field=form.elements[name]; if(field) field.required=method==="carrier"; }
+      showFields(pickupFields,method==="pickup");
+      for (const label of form.querySelectorAll("[data-payment-delivery]")) {
+        const input=label.querySelector("input");
+        input.disabled=label.dataset.paymentDelivery!==method;
+        showFields(label,!input.disabled);
+        if (input.disabled && input.checked) form.elements.payment.value="after_confirmation";
+      }
+    };
     form.querySelectorAll('input[name="delivery"]').forEach(input=>input.addEventListener("change",syncDelivery));
     syncDelivery();
     prefillCheckout(form);
@@ -582,7 +598,7 @@
       try{
         const result=await window.sofievkaCrm.submitOrder({
           name:data.get("name"), phone:data.get("phone"), email:data.get("email"),
-          delivery, city:data.get("city"), deliveryPoint:data.get("deliveryPoint"), pickupStore:delivery==="pickup"?data.get("pickupStore"):undefined,
+          delivery, paymentMethod:data.get("payment"), city:data.get("city"), deliveryPoint:data.get("deliveryPoint"), pickupStore:delivery==="pickup"?data.get("pickupStore"):undefined,
           comment:data.get("comment"), website:data.get("website"), items,
           ...(checkoutPromo?{ promoCode:checkoutPromo.code }:{})
         });

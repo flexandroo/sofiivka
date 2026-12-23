@@ -39,17 +39,18 @@ assert.match(migration, /can_manage_content\(\)/);
 assert.match(migration, /Statements the Supabase MCP connector cannot run[\s\S]*delete from public\.homepage_banners/, "header names SQL Editor statements");
 assert.doesNotMatch(migration, /taxonomy_admin_audit/, "own audit table, shared taxonomy audit untouched");
 assert.doesNotMatch(migration, /^begin;|^commit;/m);
-// Seed mirrors index.html.
+// The original seed and the current multi-slide homepage have separate promo titles.
 for (const text of ["Насоси для стабільної роботи системи", "Чиста вода для щоденного використання", "Автоматика, що керує комфортом",
   "Чиста вода у вашому домі", "Комфорт у будь-який сезон", "assets/images/home-hero-termojet-pumps-v1.jpg",
   "assets/products/ecosoft/mo650mecostd/01.webp", "assets/images/hero-climate.webp"]) {
   assert.ok(migration.includes(text), `seed has ${text}`);
-  const storefrontText = text === "assets/images/home-hero-termojet-pumps-v1.jpg" ? text.replace(/\.jpg$/, ".webp") : text;
+  const storefrontText = text === "Чиста вода у вашому домі" ? "Чиста вода для дому" : text === "assets/images/home-hero-termojet-pumps-v1.jpg" ? text.replace(/\.jpg$/, ".webp") : text;
   assert.ok(index.includes(storefrontText), `index.html still has ${storefrontText}`);
 }
-// The promo product (MO650MECOSTD in the seed) is linked by its slug since 20261002002000.
+// The first promo now links to the whole water treatment category.
 assert.ok(migration.includes("MO650MECOSTD"));
-assert.match(index, /href="\/product\/filtr-zvorotnoho-osmosu-ecosoft-standard-z-mineralizatorom"/);
+assert.match(index, /href="\/catalog\/water-treatment"/);
+assert.equal((index.match(/<article class="storefront-promo /g) || []).length, 6);
 
 // Admin wiring.
 assert.match(app, /import \{ createBannersView \} from "\/admin\/admin-banners\.mjs"/);

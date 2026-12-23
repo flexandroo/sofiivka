@@ -3,6 +3,17 @@ import { LocalCatalogDataSource } from "../catalog/local-data-source.mjs";
 import { PublicVisibilityCatalogDataSource } from "../catalog/public-visibility-data-source.mjs";
 import { PUBLIC_BRAND_CATEGORY_SCOPES, PUBLIC_BRAND_IDS, PUBLIC_PRODUCT_IDS } from "../catalog/public-product-ids.mjs";
 
+// Once the database enforces this exact selection, not even the first page should
+// enumerate the catalogue. A different policy must never take the fast path.
+const scopedBootstrap = { storefrontScope: [[], ["ecosoft"], [["altep", ["boilers"]]]], totalProducts: 2 };
+const scoped = new PublicVisibilityCatalogDataSource({
+  source: { loadBootstrap: async () => scopedBootstrap, listProducts: () => assert.fail("full scan") },
+  brandIds: ["ecosoft"], brandCategoryScopes: [{ brandId: "altep", categoryIds: ["boilers"] }]
+});
+assert.equal(await scoped.loadBootstrap(), scopedBootstrap);
+assert.equal(scoped.matchesStorefront({ storefrontScope: [[], ["ecosoft"], []] }), false);
+assert.equal(scoped.matchesStorefront({}), false);
+
 const product = (id, overrides = {}) => ({
   id,
   slug: id.toLowerCase(),

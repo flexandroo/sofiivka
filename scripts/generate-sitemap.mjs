@@ -206,15 +206,22 @@ async function readVisibleSupabaseCatalog(supabase, { publicProductIds, publicBr
   if (publicProductIds === null && publicBrandIds === null && publicBrandCategoryScopes === null) {
     return readPublicCatalog(supabase, { ...options, requireComplete });
   }
+  const bootstrap = await publicCatalogRpc(supabase, "get_catalog_bootstrap", {}, options);
+  const selection = [publicProductIds || [], publicBrandIds || [],
+    (publicBrandCategoryScopes || []).map(scope => [scope.brandId, scope.categoryIds])];
+  if (JSON.stringify(bootstrap?.storefrontScope) === JSON.stringify(selection)) {
+    return readPublicCatalog(supabase, { ...options, bootstrap, concurrency: 4, requireComplete });
+  }
   const scopes = [];
   if (publicBrandIds?.length) scopes.push({ brand_ids: publicBrandIds });
   if (publicProductIds?.length) scopes.push({ product_ids: publicProductIds });
   for (const scope of publicBrandCategoryScopes || []) scopes.push({ brand_ids: [scope.brandId], category_ids: scope.categoryIds });
   if (!scopes.length) {
-    return { ...await publicCatalogRpc(supabase, "get_catalog_bootstrap", {}, options), products: [] };
+    return { ...bootstrap, products: [] };
   }
   const results = await Promise.all(scopes.map(productQuery => readPublicCatalog(supabase, {
     ...options,
+    bootstrap,
     requireComplete,
     requireBootstrapTotalMatch: false,
     productQuery

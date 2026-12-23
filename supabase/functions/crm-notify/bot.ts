@@ -111,11 +111,17 @@ async function refreshCards(service: any, token: string, summary: CrmSummary, re
   const { data: linked } = await service.from("crm_telegram_message_links")
     .select("chat_id,message_thread_id").eq("entity_type", summary.entityType).eq("entity_number", summary.number);
   const shared = await workspaceTargets(service, summary.entityType);
+  const accounts = await activeStaff(service);
+  const privateChats = new Set(accounts.map(account => String(account.telegram_chat_id)));
+  if (!shared.length && !recipients.length) {
+    recipients = accounts.filter(account => account.staff_role === "owner")
+      .map(account => ({ chatId: String(account.telegram_chat_id), topicId: 0 }));
+  }
   const workspaceChats = new Set(shared.map(target => target.chatId));
   const targets = new Map<string, CardTarget>();
   for (const target of [
     ...recipients.filter(target => target.topicId > 0 || !workspaceChats.has(target.chatId)),
-    ...(linked || []).map((row: any) => ({ chatId: String(row.chat_id), topicId: Number(row.message_thread_id || 0) })),
+    ...(linked || []).filter((row: any) => privateChats.has(String(row.chat_id))).map((row: any) => ({ chatId: String(row.chat_id), topicId: Number(row.message_thread_id || 0) })),
     ...shared
   ]) targets.set(`${target.chatId}:${target.topicId}`, target);
   return Promise.all([...targets.values()].map(async target => {
@@ -161,7 +167,7 @@ async function handleNotification(service: any, payload: Record<string, unknown>
     const token = Deno.env.get("TELEGRAM_BOT_TOKEN") || "";
     let webhook: WebhookStatus | null = null;
     let webhookError = "";
-    try { webhook = await ensureTelegramWebhook(token); }
+    try { if (kind === "setup") webhook = await ensureTelegramWebhook(token); }
     catch (error) { webhookError = clip((error as Error).message || "Не вдалося налаштувати webhook.", 300); }
     if (kind === "setup") {
       return webhook
@@ -169,9 +175,7 @@ async function handleNotification(service: any, payload: Record<string, unknown>
         : json({ status: "error", reason: webhookError }, 500);
     }
     if (kind === "menu") {
-      const { data: accounts, error: accountError } = await service.from("crm_telegram_accounts")
-        .select("telegram_chat_id").eq("active", true);
-      if (accountError) throw new Error(accountError.message);
+      const accounts = await activeStaff(service);
       const telegram = token ? await Promise.all((accounts || []).map(async (account: any) => {
         const chatId = String(account.telegram_chat_id);
         try { await sendMenu(token, chatId, helpText()); return { chatId, ok: true }; }
@@ -183,7 +187,8 @@ async function handleNotification(service: any, payload: Record<string, unknown>
     }
     const resendKey = Deno.env.get("RESEND_API_KEY") || "";
     const emailFrom = (Deno.env.get("NOTIFY_EMAIL_FROM") || "").trim();
-    const { data: setting } = await service.from("site_settings").select("value").eq("key", "notifications").maybeSingle();
+    const { data: setting, error: settingsError } = await service.from("site_settings").select("value").eq("key", "notifications").maybeSingle();
+    if (settingsError) throw new Error(settingsError.message);
     const chatIds: string[] = Array.isArray(setting?.value?.telegramChatIds) ? setting.value.telegramChatIds.map(String) : [];
     const emails: string[] = (Array.isArray(setting?.value?.emails) ? setting.value.emails.map(String) : [])
       .filter((address: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address));
@@ -191,6 +196,10 @@ async function handleNotification(service: any, payload: Record<string, unknown>
     if (kind === "test") {
       const body = `<b>Тестове повідомлення</b>\nTelegram-бот CRM підключений.\n<a href="${html(`${baseUrl()}/admin/settings`)}">Налаштування</a>`;
       const shared = await workspaceTargets(service);
+      if (!shared.length && !chatIds.length) {
+        const owners = (await activeStaff(service)).filter(account => account.staff_role === "owner");
+        chatIds.push(...owners.map(account => String(account.telegram_chat_id)));
+      }
       const sharedChats = new Set(shared.map(target => target.chatId));
       const targets: CardTarget[] = [
         ...chatIds.filter(chatId => !sharedChats.has(chatId)).map(chatId => ({ chatId, topicId: 0 })),
@@ -230,7 +239,7 @@ const MENU = {
   new: "🆕 Нові", mine: "👤 Мої", orders: "🛒 Замовлення", leads: "📨 Заявки",
   group: "🏢 Робоча група", help: "ℹ️ Допомога"
 } as const;
-const MENU_LABELS = new Set(Object.values(MENU));
+const MENU_LABELS = new Set<string>(Object.values(MENU));
 
 function mainKeyboard() {
   return {
@@ -269,22 +278,24 @@ function helpText() {
 function groupHelpText() {
   return [
     "<b>Спільна CRM-група</b>", "",
-    "1. Створіть супергрупу й увімкніть у ній Теми.",
+    "1. Створіть приватну супергрупу й увімкніть у ній Теми.",
     "2. Додайте бота кнопкою нижче.",
     "3. Призначте бота адміністратором із правом керувати темами.",
+    "4. Власник або адміністратор CRM із правами адміністратора групи має натиснути «Підключити CRM» у групі.",
     "", "Після цього бот сам створить гілки <b>🛒 Замовлення</b> та <b>📨 Заявки</b>."
   ].join("\n");
 }
-async function renderQueue(service: any, telegramUserId: string, scope: "mine" | "new" | "all", entityFilter?: EntityType) {
+async function sendQueue(service: any, token: string, telegramUserId: string, scope: "mine" | "new" | "all", entityFilter?: EntityType) {
   const { data, error } = await service.rpc("telegram_crm_queue", {
     telegram_user_id: telegramUserId, queue_scope: scope, entity_filter: entityFilter || null
   });
   if (error) throw new Error(error.message);
   const rows = Array.isArray(data) ? data : [];
   if (!rows.length) {
-    if (scope === "mine") return "Активних задач у вас немає.";
-    if (scope === "new") return "Нових неприйнятих задач немає.";
-    return entityFilter === "order" ? "Активних замовлень немає." : "Активних заявок немає.";
+    const empty = scope === "mine" ? "Активних задач у вас немає."
+      : scope === "new" ? "Нових неприйнятих задач немає."
+      : entityFilter === "order" ? "Активних замовлень немає." : "Активних заявок немає.";
+    return sendMenu(token, telegramUserId, empty);
   }
   const lines = rows.map((row: any, index: number) => {
     const type = row.entityType === "order" ? "🛒" : "📨";
@@ -294,21 +305,44 @@ async function renderQueue(service: any, telegramUserId: string, scope: "mine" |
   });
   const title = scope === "mine" ? "Мої активні" : scope === "new" ? "Нові задачі"
     : entityFilter === "order" ? "Активні замовлення" : "Активні заявки";
-  return `<b>${title}</b>\n${lines.join("\n")}`;
+  for (let i = 0; i < rows.length; i += 8) {
+    const buttons = rows.slice(i, i + 8).map((row: any) => ({
+      text: `${row.entityType === "order" ? "🛒" : "📨"} №${row.number}`,
+      callback_data: `v:${row.entityType === "order" ? "o" : "l"}:${row.number}`
+    }));
+    const keyboard = [];
+    for (let j = 0; j < buttons.length; j += 2) keyboard.push(buttons.slice(j, j + 2));
+    await sendText(token, telegramUserId, `<b>${title}</b>\n${lines.slice(i, i + 8).join("\n")}\n\nОберіть картку нижче.`, { inline_keyboard: keyboard });
+  }
+}
+
+type ActiveStaff = { staff_id: string; telegram_user_id: number; telegram_chat_id: number; staff_role: string };
+async function activeStaff(service: any): Promise<ActiveStaff[]> {
+  const { data, error } = await service.rpc("_telegram_staff");
+  if (error) throw new Error(error.message);
+  return data || [];
 }
 
 async function linkedAccount(service: any, telegramUserId: string) {
-  const { data, error } = await service.from("crm_telegram_accounts")
-    .select("staff_id,telegram_chat_id").eq("telegram_user_id", telegramUserId).eq("active", true).maybeSingle();
-  if (error) throw new Error(error.message);
-  return data as { staff_id: string; telegram_chat_id: number } | null;
+  return (await activeStaff(service)).find(account => String(account.telegram_user_id) === telegramUserId);
+}
+
+async function offerWorkspace(token: string, chatId: string) {
+  return sendText(token, chatId,
+    "Після підключення всі учасники групи бачитимуть дані клієнтів. Перевірте склад приватної групи та ввімкніть Теми.",
+    { inline_keyboard: [[{ text: "Підключити CRM", callback_data: "connect" }]] });
 }
 
 async function configureWorkspace(service: any, token: string, chat: Record<string, any>, telegramUserId: string) {
   const chatId = String(chat?.id || "");
-  if (chat?.type !== "supergroup" || !chat?.is_forum) throw new Error("Спочатку увімкніть Теми в цій супергрупі.");
   const account = await linkedAccount(service, telegramUserId);
-  if (!account) throw new Error("Менеджер, який налаштовує групу, має спочатку прив’язати бота в адмінці.");
+  if (!account || !["owner", "admin"].includes(account.staff_role)) throw new Error("Підключення доступне власнику або адміністратору CRM.");
+  const group = await telegramApi(token, "getChat", { chat_id: chatId });
+  if (group.type !== "supergroup" || !group.is_forum || group.username || group.active_usernames?.length) {
+    throw new Error("Потрібна приватна супергрупа з увімкненими темами.");
+  }
+  const actor = await telegramApi(token, "getChatMember", { chat_id: chatId, user_id: Number(telegramUserId) });
+  if (!["creator", "administrator"].includes(actor.status)) throw new Error("Потрібні права адміністратора групи.");
 
   const bot = await telegramApi(token, "getMe", {});
   const membership = await telegramApi(token, "getChatMember", { chat_id: chatId, user_id: bot.id });
@@ -349,49 +383,42 @@ async function handleMembershipUpdate(service: any, token: string, membership: R
   const chat = membership.chat || {};
   const chatId = String(chat.id || "");
   const status = String(membership.new_chat_member?.status || "");
-  if (["left", "kicked"].includes(status)) {
-    await service.from("crm_telegram_workspaces").update({ active: false }).eq("chat_id", chatId);
+  if (!chatId || chat.type === "private") return;
+  if (status !== "administrator" || !membership.new_chat_member?.can_manage_topics) {
+    const { error } = await service.from("crm_telegram_workspaces").update({ active: false }).eq("chat_id", chatId);
+    if (error) throw new Error(error.message);
     return;
   }
-  if (!chatId || !["member", "administrator"].includes(status)) return;
-  try {
-    const workspace = await configureWorkspace(service, token, chat, String(membership.from?.id || ""));
-    await sendText(token, chatId, workspace.created
-      ? "✅ CRM-групу підключено. Створено окремі гілки для замовлень і заявок."
-      : "✅ CRM-група вже підключена й готова до роботи.");
-  } catch (error) {
-    await sendText(token, chatId, `Щоб підключити CRM: ${html((error as Error).message)}`);
-  }
+  await offerWorkspace(token, chatId);
 }
 
 async function beginNote(service: any, token: string, callback: Record<string, any>, entityType: EntityType, number: number) {
   const telegramUserId = String(callback.from?.id || "");
   const account = await linkedAccount(service, telegramUserId);
   if (!account) throw new Error("Спочатку прив’яжіть Telegram у профілі адмінки.");
+  const prompt = await sendText(token, String(account.telegram_chat_id),
+    `💬 Дайте відповідь на це повідомлення, щоб додати коментар до ${entityType === "order" ? "замовлення" : "заявки"} №${number}.`,
+    { force_reply: true, input_field_placeholder: "Текст коментаря" });
   const { error } = await service.from("crm_telegram_pending_actions").upsert({
-    telegram_user_id: telegramUserId, action: "note", entity_type: entityType, entity_number: number,
+    telegram_user_id: telegramUserId, prompt_message_id: prompt.message_id, action: "note", entity_type: entityType, entity_number: number,
     expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(), updated_at: new Date().toISOString()
   }, { onConflict: "telegram_user_id" });
   if (error) throw new Error(error.message);
-  await sendText(token, String(account.telegram_chat_id),
-    `💬 Напишіть коментар до ${entityType === "order" ? "замовлення" : "заявки"} №${number}.`,
-    { force_reply: true, input_field_placeholder: "Текст коментаря" });
 }
 
 async function handlePendingNote(service: any, token: string, message: Record<string, any>, text: string) {
-  if (MENU_LABELS.has(text) || text.startsWith("/")) return false;
+  if (!message.reply_to_message?.from?.is_bot || MENU_LABELS.has(text) || text.startsWith("/")) return false;
   const telegramUserId = String(message.from?.id || "");
   const { data: pending, error } = await service.from("crm_telegram_pending_actions")
-    .select("entity_type,entity_number,expires_at").eq("telegram_user_id", telegramUserId).maybeSingle();
+    .select("entity_type,entity_number,expires_at,prompt_message_id").eq("telegram_user_id", telegramUserId).maybeSingle();
   if (error) throw new Error(error.message);
-  if (!pending) return false;
+  if (!pending?.prompt_message_id || Number(pending.prompt_message_id) !== message.reply_to_message.message_id) return false;
   if (new Date(pending.expires_at).getTime() <= Date.now()) {
     await service.from("crm_telegram_pending_actions").delete().eq("telegram_user_id", telegramUserId);
     return false;
   }
   if (text.length < 2) {
-    await sendText(token, String(message.chat.id), "Коментар закороткий. Напишіть щонайменше 2 символи.",
-      { force_reply: true, input_field_placeholder: "Текст коментаря" });
+    await sendText(token, String(message.chat.id), "Коментар закороткий. Дайте відповідь на запит коментаря щонайменше двома символами.");
     return true;
   }
   const { data, error: actionError } = await service.rpc("telegram_crm_action", {
@@ -399,7 +426,7 @@ async function handlePendingNote(service: any, token: string, message: Record<st
     entity_number: Number(pending.entity_number), action_name: "note", action_value: text
   });
   if (actionError) throw new Error(actionError.message);
-  await service.from("crm_telegram_pending_actions").delete().eq("telegram_user_id", telegramUserId);
+  await service.from("crm_telegram_pending_actions").delete().eq("telegram_user_id", telegramUserId).eq("prompt_message_id", pending.prompt_message_id);
   await refreshCards(service, token, data as CrmSummary, []);
   await sendMenu(token, String(message.chat.id), "✅ Коментар додано до історії CRM.");
   return true;
@@ -409,10 +436,23 @@ async function processUpdate(service: any, token: string, update: Record<string,
   if (update.my_chat_member) return void await handleMembershipUpdate(service, token, update.my_chat_member);
   const callback = update.callback_query;
   if (callback) {
-    const match = String(callback.data || "").match(/^(c|s|n):(o|l):(\d+)(?::([a-z_]+))?$/);
+    if (callback.data === "connect") {
+      let text = "Гілки замовлень і заявок підключено.";
+      try { await configureWorkspace(service, token, callback.message?.chat, String(callback.from?.id || "")); }
+      catch (error) { text = clip((error as Error).message, 180); }
+      return void await telegramApi(token, "answerCallbackQuery", { callback_query_id: callback.id, text, show_alert: true });
+    }
+    const match = String(callback.data || "").match(/^(c|s|n|v):(o|l):(\d+)(?::([a-z_]+))?$/);
     if (!match) return void await telegramApi(token, "answerCallbackQuery", { callback_query_id: callback.id, text: "Невідома дія.", show_alert: true });
     const entityType: EntityType = match[2] === "o" ? "order" : "lead";
     try {
+      if (match[1] === "v") {
+        const account = await linkedAccount(service, String(callback.from?.id || ""));
+        if (!account) throw new Error("Немає доступу до CRM.");
+        const summary = await loadSummary(service, entityType, Number(match[3]));
+        await upsertCard(service, token, String(account.telegram_chat_id), summary);
+        return void await telegramApi(token, "answerCallbackQuery", { callback_query_id: callback.id, text: "Картку відкрито в особистому чаті." });
+      }
       if (match[1] === "n") {
         await beginNote(service, token, callback, entityType, Number(match[3]));
         await telegramApi(token, "answerCallbackQuery", {
@@ -444,14 +484,7 @@ async function processUpdate(service: any, token: string, update: Record<string,
   const [rawCommand, ...parts] = text.split(/\s+/);
   const command = rawCommand.toLowerCase().split("@")[0];
   if (command === "/start") {
-    if (!privateChat) {
-      try {
-        const workspace = await configureWorkspace(service, token, message.chat, userId);
-        return void await sendText(token, chatId, workspace.created ? "✅ CRM-групу підключено, гілки створено." : "✅ CRM-група вже підключена.");
-      } catch (error) {
-        return void await sendText(token, chatId, `Щоб підключити CRM: ${html((error as Error).message)}`);
-      }
-    }
+    if (!privateChat) return void await offerWorkspace(token, chatId);
     const code = String(parts[0] || "").toUpperCase();
     if (!code) {
       const account = await linkedAccount(service, userId);
@@ -466,14 +499,15 @@ async function processUpdate(service: any, token: string, update: Record<string,
     return void await sendMenu(token, chatId, `✅ Telegram прив’язано до профілю <b>${html(data.name)}</b>.\n\n${helpText()}`);
   }
   if (command === "/chatid") return void await sendText(token, chatId, `Chat ID: <code>${html(chatId)}</code>`);
-  if (!privateChat) return;
+  if (!privateChat || chatId !== userId) return;
+  if (!await linkedAccount(service, userId)) return void await sendText(token, chatId, "Прив’яжіть Telegram до активного профілю в адмінці.");
   if (await handlePendingNote(service, token, message, text)) return;
   if (text === MENU.help || command === "/help" || command === "/menu") return void await sendMenu(token, chatId, helpText());
   if (text === MENU.group) return void await sendText(token, chatId, groupHelpText(), groupConnectKeyboard());
-  if (text === MENU.mine || command === "/mine") return void await sendMenu(token, chatId, await renderQueue(service, userId, "mine"));
-  if (text === MENU.new || command === "/new") return void await sendMenu(token, chatId, await renderQueue(service, userId, "new"));
-  if (text === MENU.orders) return void await sendMenu(token, chatId, await renderQueue(service, userId, "all", "order"));
-  if (text === MENU.leads) return void await sendMenu(token, chatId, await renderQueue(service, userId, "all", "lead"));
+  if (text === MENU.mine || command === "/mine") return void await sendQueue(service, token, userId, "mine");
+  if (text === MENU.new || command === "/new") return void await sendQueue(service, token, userId, "new");
+  if (text === MENU.orders) return void await sendQueue(service, token, userId, "all", "order");
+  if (text === MENU.leads) return void await sendQueue(service, token, userId, "all", "lead");
   if (command === "/order" || command === "/lead") {
     const number = Number(parts[0]);
     if (!Number.isInteger(number) || number <= 0) return void await sendText(token, chatId, `Формат: <code>${command} 1048</code>`);
@@ -495,7 +529,6 @@ async function processUpdate(service: any, token: string, update: Record<string,
 async function handleWebhook(service: any, payload: Record<string, any>) {
   const token = Deno.env.get("TELEGRAM_BOT_TOKEN") || "";
   if (!token) return json({ message: "Telegram is not configured" }, 503);
-  await ensureTelegramWebhook(token);
   const updateId = Number(payload.update_id);
   if (!Number.isInteger(updateId)) return json({ ok: true });
   const kind = payload.callback_query ? "callback_query" : payload.message ? "message"

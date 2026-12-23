@@ -56,6 +56,10 @@ export async function run(db) {
   const linkedFirst = (await as(db, "service_role", null, () => one(db,
     "select public.telegram_link_staff($1, $2, $3, $4, $5) r", [firstCode, "910001", "910001", "first_manager", "Перший"]))).r;
   assert.equal(linkedFirst.staffId, STAFF.first);
+  assert.equal((await db.query("select * from public._telegram_staff()")).rows.length, 1);
+  await db.query("update public.admin_profiles set active=false where user_id=$1", [STAFF.first]);
+  assert.equal((await db.query("select * from public._telegram_staff()")).rows.length, 0);
+  await db.query("update public.admin_profiles set active=true where user_id=$1", [STAFF.first]);
   await expectError(as(db, "service_role", null, () => db.query(
     "select public.telegram_link_staff($1, $2, $3, null, '')", [firstCode, "910001", "910001"])), /недійсний|минув/, "one use code");
   const connection = (await as(db, "authenticated", STAFF.first, () => one(db, "select public.admin_telegram_connection() r"))).r;

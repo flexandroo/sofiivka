@@ -35,6 +35,12 @@ export class PublicVisibilityCatalogDataSource extends CatalogDataSource {
   get publicBrandIds() { return Object.freeze([...this.#brandIds]); }
   get publicBrandCategoryScopes() { return this.#brandCategoryScopes; }
 
+  matchesStorefront(bootstrap) {
+    return JSON.stringify(bootstrap?.storefrontScope) === JSON.stringify([
+      this.#ids, this.#brandIds, this.#brandCategoryScopes.map(scope => [scope.brandId, scope.categoryIds])
+    ]);
+  }
+
   clearCache() {
     this.#cardsPromise = null;
     this.#source.clearCache?.();
@@ -45,11 +51,9 @@ export class PublicVisibilityCatalogDataSource extends CatalogDataSource {
   }
 
   async loadBootstrap(options = {}) {
-    const [bootstrap, cards] = await Promise.all([
-      this.#source.loadBootstrap(options),
-      this.#loadCards(options)
-    ]);
-    return visibleBootstrap(bootstrap, cards);
+    const bootstrap = await this.#source.loadBootstrap(options);
+    if (this.matchesStorefront(bootstrap)) return bootstrap;
+    return visibleBootstrap(bootstrap, await this.#loadCards(options));
   }
 
   async listProducts(query = {}, options = {}) {

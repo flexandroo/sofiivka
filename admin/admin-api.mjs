@@ -80,15 +80,6 @@ export function createAdminApi(config, getAccessToken, { fetchImplementation = g
     return Array.isArray(rows) ? rows[0] || null : null;
   }
 
-  async function catalogVersion() {
-    const response = await request("/rest/v1/rpc/get_catalog_version", {
-      method: "POST",
-      body: {},
-      optional: true
-    });
-    return response ? response.json() : null;
-  }
-
   async function rpc(name, body = {}, signal) {
     const response = await request(`/rest/v1/rpc/${name}`, { method: "POST", body, signal });
     return response.json();
@@ -169,17 +160,18 @@ export function createAdminApi(config, getAccessToken, { fetchImplementation = g
   }
 
   async function getDashboard() {
-    const [products, published, noPrice, unknownInventory, categoryReviews, brands, lastImport, version] = await Promise.all([
-      count("products"),
-      count("products", { publication_status: "eq.published" }),
-      count("products", { price_status: "eq.unknown" }),
-      count("products", { inventory_status: "eq.unknown" }),
-      count("category_mapping_reviews", { status: "eq.review" }).catch(error => error.status === 403 ? null : Promise.reject(error)),
-      count("brands"),
-      latestImport(),
-      catalogVersion()
+    const failed = [];
+    const optional = (name, request) => request.catch(error => {
+      if (error.status === 401) throw error;
+      if (error.status !== 403 || name === "товари") failed.push(name);
+      return null;
+    });
+    const [health, categoryReviews, lastImport] = await Promise.all([
+      optional("товари", rpc("admin_storefront_health")),
+      optional("категорії", count("category_mapping_reviews", { status: "eq.review" })),
+      optional("імпорт", latestImport())
     ]);
-    return Object.freeze({ products, published, noPrice, unknownInventory, categoryReviews, brands, lastImport, version });
+    return Object.freeze({ ...health, categoryReviews, lastImport, failed });
   }
 
   // CRM

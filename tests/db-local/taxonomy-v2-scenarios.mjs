@@ -52,7 +52,8 @@ export async function run(db) {
   const seeded = (await owner(db, "select public.admin_get_homepage_categories() r")).r;
   const roots = (await db.query(`select stable_id from public.categories
     where parent_id is null and status = 'active' and visibility = 'catalog' order by sort_order, stable_id`)).rows.map(row => row.stable_id);
-  assert.deepEqual(seeded.categoryIds, roots);
+  // Irrigation was added after the initial seed. Adding a section preserves the editor's selection.
+  assert.deepEqual(seeded.categoryIds, roots.filter(id => id !== "irrigation"));
   assert.ok(roots.length > 0);
 
   // 2. Access: managers read only, anon nothing.
