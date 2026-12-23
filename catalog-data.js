@@ -2513,7 +2513,7 @@
   const mode = debugOverride || configuredSource;
   const invalidSource = !["local", "supabase", "supabase-full"].includes(mode);
   const requested = mode === "supabase" || mode === "supabase-full";
-  const BOOTSTRAP_CACHE_KEY = "sofievka-catalog-bootstrap-v1";
+  const BOOTSTRAP_CACHE_KEY = "sofievka-catalog-bootstrap-v2";
   const BOOTSTRAP_CACHE_TTL_MS = 300_000;
   const setDocumentDataSource = value => {
     if (typeof document === "object" && document.documentElement) {
@@ -2561,7 +2561,7 @@
     const visibilityScope = !publicPolicyConfigured
       ? "all"
       : `products:${(publicProductIds || []).join(",") || "none"};brands:${(publicBrandIds || []).join(",") || "none"};brand-categories:${JSON.stringify(publicBrandCategoryScopes || [])}`;
-    return { source, cacheScope: `${config.url}:public:${visibilityScope}` };
+    return { source, baseSource, cacheScope: `${config.url}:public:${visibilityScope}` };
   }
 
   async function loadLocalSnapshot() {
@@ -2642,11 +2642,12 @@
   }
 
   async function loadSupabaseScoped() {
-    const { source, cacheScope } = await createSource();
-    window.sofievkaCatalogScopedDataSource = source;
+    const { source, baseSource, cacheScope } = await createSource();
     window.sofievkaCatalogDataSource = "supabase-scoped-loading";
     const productRequest = prefetchPageProduct(source);
     const bootstrap = await loadBootstrap(source, cacheScope);
+    // Switch to paginated RPCs only when the database enforces the exact deployed selection.
+    window.sofievkaCatalogScopedDataSource = source.matchesStorefront?.(bootstrap) ? baseSource : source;
     await productRequest;
     const snapshot = Object.freeze({
       version: bootstrap.version,

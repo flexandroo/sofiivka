@@ -89,6 +89,14 @@ for (const entry of rootEntries) {
   await fs.copyFile(sourcePath, destinationPath);
 }
 
+// The storefront executes catalog-data.js, not the individual source files. Refuse
+// stale bundles before either the local or production build can publish one.
+const catalogBundle = (await fs.readFile(path.join(root, "catalog-data.js"), "utf8")).replace(/\r\n/g, "\n");
+const bootstrapSource = (await fs.readFile(path.join(root, "catalog/data-source-bootstrap.js"), "utf8")).replace(/\r\n/g, "\n").trim();
+if (!catalogBundle.trimEnd().endsWith(bootstrapSource)) {
+  throw new Error("Stale catalog-data.js. Run node scripts/build-catalog-data.mjs before building.");
+}
+
 const runtimeConfigFile = path.join(outputDirectory, "catalog-runtime-config.js");
 await fs.writeFile(runtimeConfigFile, `window.SOFIEVKA_CATALOG_CONFIG=Object.freeze(${JSON.stringify(config)});\n`, "utf8");
 

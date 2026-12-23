@@ -65,6 +65,14 @@ async function rpc(name, body = {}) {
 
 // Catalogue data.
 const bootstrap = await rpc("get_catalog_bootstrap");
+// Verify the exact browser bundle and runtime policy, not just the standalone RPCs.
+const runtime = JSON.parse(config.slice(config.indexOf("{"), config.lastIndexOf("}") + 1));
+const policy = [runtime.publicProductIds, runtime.publicBrandIds,
+  runtime.publicBrandCategoryScopes.map(scope => [scope.brandId, scope.categoryIds])];
+check(JSON.stringify(bootstrap.storefrontScope) === JSON.stringify(policy), "Storefront scope does not match the deployed database");
+const homepage = await page("/");
+const bundle = /src="\/?(catalog-data\.js\?v=[a-z0-9]+)"/.exec(homepage.html)?.[1];
+check(bundle && (await page("/" + bundle, { exact: true })).html.includes("matchesStorefront"), "Browser catalogue bundle lacks server-side filtering");
 check(bootstrap.totalProducts > 0, "the catalogue has no published products");
 const version = await rpc("get_catalog_version");
 const ageDays = (Date.now() - new Date(version.updated_at).getTime()) / 86400000;

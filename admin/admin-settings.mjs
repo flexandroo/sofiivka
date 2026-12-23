@@ -104,7 +104,7 @@ function storeFieldset(store, isNew) {
           ? textField("id", "Код", "", 40, { required: true, placeholder: "lviv", hint: "Латиниця, цифри й дефіси. Після збереження не змінюється." })
           : `<input type="hidden" name="id" value="${escape(store.id)}"><div class="admin-field"><span>Код</span><output class="admin-taxonomy-readonly">${escape(store.id)}</output></div>`}
         ${textField("city", "Місто", store.city, 80, { required: true })}
-        ${textField("title", "Назва", store.title, 120, { required: true, placeholder: "Магазин у Києві" })}
+        ${textField("title", "Назва", store.title, 120, { required: true, placeholder: "Магазин у Софіївській Борщагівці" })}
         ${textField("address", "Адреса", store.address, 240, { required: true, full: true })}
         ${textField("mapQuery", "Точка на мапі", store.mapQuery, 240, { full: true, hint: "Що шукати в Google Maps. Порожнє поле: використовується адреса." })}
         ${textArea("phones", "Телефони", (store.phones || []).join("\n"), 220)}
