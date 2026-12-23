@@ -53,9 +53,13 @@ assert.match(script, /publicBanners\(data.hero, 12\)/);
 assert.match(view, /до 12 активних/);
 assert.match(index, /href="\/catalog\/heating\/system-circulation\?brand=termojet"/);
 assert.match(index, /href="\/catalog\/water-treatment\/drinking-water\/reverse-osmosis"/);
-// The first promo now links to the whole water treatment category.
+// The initial category link works even if the configured product becomes unavailable.
 assert.ok(migration.includes("MO650MECOSTD"));
 assert.match(index, /href="\/catalog\/water-treatment"/);
+const promoPhotos = [...index.matchAll(/storefront-promo--cover is-active">\s*<img src="([^"]+)"/g)];
+assert.deepEqual(promoPhotos.map(match => match[1]), [
+  "assets/images/home-promo-ecosoft-v2.webp", "assets/images/home-promo-climate-v2.webp"
+]);
 assert.equal((index.match(/<article class="storefront-promo /g) || []).length, 6);
 
 // Admin wiring.

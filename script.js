@@ -1326,7 +1326,7 @@ function buildHeroSlide(banner, index, total) {
 
 function buildPromoTile(banner) {
   const product = banner.layout === "product";
-  const tile = bannerElement("article", `storefront-promo storefront-promo--${product ? "water" : "climate"}`);
+  const tile = bannerElement("article", `storefront-promo storefront-promo--${product ? "product" : "cover"}`);
   if (banner.id) tile.dataset.promotionId = banner.id;
   const copy = bannerElement("div", "storefront-promo__copy");
   if (banner.kicker) copy.append(bannerElement("span", "storefront-promo__brand", banner.kicker));
