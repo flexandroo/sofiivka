@@ -25,28 +25,60 @@ const products = [
   item("conventional", "baxi", "gas-boilers", { type: "Традиційний, відкрита камера", heatOutputKw: 24 })
 ];
 
+async function checkDefaultPages(db, expectedIds) {
+  const { rows: [release] } = await db.query("select public._admin_catalog_version() as version, public.get_catalog_bootstrap() as bootstrap");
+  assert.equal(release.version, "ordering:admin:7");
+  assert.equal(release.bootstrap.version, release.version);
+  assert.equal(release.bootstrap.totalProducts, expectedIds.length);
+
+  // The feed uses 96 products per request. Compare the whole public response, including
+  // the partial last page, the first empty page, and the RPC's page-size limits.
+  for (const args of ["", "page_number => 0, page_size => 0", "page_number => 1, page_size => 96",
+    "page_number => 2, page_size => 96", "page_number => 3, page_size => 96",
+    "scope_category => 'all', brand_ids => '{}', query_text => ' ', page_size => 150"]) {
+    const { rows: [{ actual, reference }] } = await db.query(`
+      select public.get_catalog_products(${args}) as actual, public._catalog_products_v2(${args}) as reference`);
+    assert.equal(reference.version, "ordering");
+    assert.deepEqual(actual, { ...reference, version: release.version }, args);
+    const start = (actual.page - 1) * actual.pageSize;
+    assert.equal(actual.total, expectedIds.length);
+    assert.equal(actual.hasMore, start + actual.pageSize < expectedIds.length);
+    assert.deepEqual(actual.products.map(p => p.id), expectedIds.slice(start, start + actual.pageSize), args);
+  }
+}
+
 export async function run(db) {
+  // Seven priced boilers and accessories plus 89 manifolds fill the first export page.
+  // An assembled unit stays hidden and a priced item with unknown stock follows that page.
+  const manifold = (id, title) => item(id, "rehau", "distribution-manifolds", {}, 75, title);
+  const hidden = manifold("hidden", "Колекторний вузол REHAU RAUTHERM Unit UP 110 Easyflow");
+  const unknown = { ...manifold("unknown"), inventory: { status: "unknown" } };
+  const manifolds = Array.from({ length: 89 }, (_, i) => manifold("hlv-" + i));
+  const fixtures = [hidden, unknown, ...products, ...manifolds];
   await db.query(`insert into public.catalog_snapshot_releases
       (snapshot_version, contract_version, categories, brands, attribute_definitions, product_count, public_product_count, product_id_hash, ready)
-    values ('ordering', 'test', '[]', '[]', '{}', $1, $1, repeat('0', 64), true)`, [products.length]);
+    values ('ordering', 'test', '[]', '[]', '{}', $1, $1, repeat('0', 64), true)`, [fixtures.length]);
   await db.exec(`insert into public.catalog_snapshot_pointer (singleton, snapshot_version) values (true, 'ordering');
-    insert into public.catalog_admin_cache_revision (singleton, base_snapshot_version) values (true, 'ordering')
-      on conflict (singleton) do update set base_snapshot_version = 'ordering', revision = 0`);
-  for (const [index, product] of products.entries()) {
-    const { id, brandId, primaryCategoryId, pricing, normalizedAttributes } = product;
+    insert into public.catalog_admin_cache_revision (singleton, base_snapshot_version, revision) values (true, 'ordering', 7)
+      on conflict (singleton) do update set base_snapshot_version = 'ordering', revision = 7`);
+  for (const [index, product] of fixtures.entries()) {
+    const { id, brandId, primaryCategoryId, pricing, normalizedAttributes, inventory, title } = product;
     await db.query(`insert into public.products (legacy_id, sku, slug, title, short_title, model, brand_id, primary_category_id,
         amount, price_status, inventory_status, publication_status)
-      select $1, $1, $1, $1, $1, $1, b.internal_id, c.internal_id, $4, $5, 'in_stock', 'published'
+      select $1, $1, $1, $7, $7, $1, b.internal_id, c.internal_id, $4, $5, $6, 'published'
       from public.brands b cross join public.categories c where b.stable_id = $2 and c.stable_id = $3`,
-      [id, brandId, primaryCategoryId, pricing.amount, pricing.priceStatus]);
+      [id, brandId, primaryCategoryId, pricing.amount, pricing.priceStatus, inventory.status, title]);
     await db.query("insert into public.catalog_product_snapshots (snapshot_version, legacy_id, sort_order, payload) values ('ordering',$1,$2,$3)",
       [id, index, product]);
     await db.query(`insert into public.catalog_product_cards (snapshot_version, legacy_id, sort_order, brand_id, category_id,
         amount, price_status, inventory_status, normalized_attributes, search_text, card)
-      values ('ordering', $1, $2, $3, $4, $5, $6, 'in_stock', $7, $1, $8)`,
-      [id, index, brandId, primaryCategoryId, pricing.amount, pricing.priceStatus, normalizedAttributes, product]);
+      values ('ordering', $1, $2, $3, $4, $5, $6, $7, $8, $1, $9)`,
+      [id, index, brandId, primaryCategoryId, pricing.amount, pricing.priceStatus, inventory.status, normalizedAttributes, product]);
   }
 
+  await checkDefaultPages(db, [
+    ...products.filter(p => p.pricing.amount), ...manifolds, unknown, ...products.filter(p => !p.pricing.amount)
+  ].map(p => p.id));
   await db.exec("set role anon");
   const remote = new SupabaseCatalogDataSource({ client: {
     async rpc(name, params) {

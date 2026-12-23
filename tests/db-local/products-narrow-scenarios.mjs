@@ -100,10 +100,12 @@ export async function run(db) {
     const oldCalls=Number((await one(db,'select last_value from public.products_core_probe')).last_value);
     await db.exec('alter sequence public.products_core_probe restart with 1');
     await one(db,'select public.get_catalog_products()');
-    const newCalls=Number((await one(db,'select last_value from public.products_core_probe')).last_value);
+    assert.equal((await one(db,'select is_called from public.products_core_probe')).is_called,false,'default pages use the public index directly');
+    await one(db,"select public.get_catalog_products(scope_brand => 'feniks')");
+    const newCalls=Number((await one(db,'select case when is_called then last_value else 0 end as calls from public.products_core_probe')).calls);
     assert.equal(oldCalls,2,'baseline reproduces wrapper evaluation amplification'); assert.equal(newCalls,1);
   } finally { await db.exec(core); }
   const config=(await one(db,`select proconfig from pg_proc where oid='public.get_catalog_products(${types})'::regprocedure`)).proconfig;
   assert.ok(config.includes('statement_timeout=8s'));
-  console.log(JSON.stringify({status:'ok',suite:'products-narrow',fullResponseParity:scenarios.length,products:11205,largePages:[1,60,117],lastPageMs:Math.round(plan['Execution Time']),tempBlocks:0,oldCoreCalls:2,newCoreCalls:1,pricedFirst:'PASS',historicalSnapshot:'PASS',anon:'PASS'}));
+  console.log(JSON.stringify({status:'ok',suite:'products-narrow',fullResponseParity:scenarios.length,products:11205,largePages:[1,60,117],lastPageMs:Math.round(plan['Execution Time']),tempBlocks:0,oldCoreCalls:2,defaultCoreCalls:0,filteredCoreCalls:1,pricedFirst:'PASS',historicalSnapshot:'PASS',anon:'PASS'}));
 }
