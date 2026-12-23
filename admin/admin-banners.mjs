@@ -8,7 +8,7 @@ import { openMediaPicker } from "/admin/admin-media.mjs";
 const PLACEMENTS = Object.freeze({
   hero: {
     kicker: "СЛАЙДЕР", title: "Головний банер", add: "Додати слайд", newTitle: "Новий слайд",
-    note: "Слайди йдуть у цьому порядку, сайт показує до 8 активних. Якщо активних немає, лишаються стандартні слайди."
+    note: "Слайди йдуть у цьому порядку, сайт показує до 12 активних. Якщо активних немає, лишаються стандартні слайди."
   },
   promo: {
     kicker: "ПЛИТКИ", title: "Плитки праворуч від банера", add: "Додати плитку", newTitle: "Нова плитка",
@@ -69,7 +69,7 @@ function editorDialog(canEdit) {
         <div class="admin-form-grid">
           <label class="admin-field"><span>Місце показу</span><select name="placement">
             ${Object.entries(PLACEMENTS).map(([value, meta]) => `<option value="${value}">${escape(meta.title)}</option>`).join("")}</select></label>
-          <label class="admin-field" data-promo-only><span>Вигляд плитки</span><select name="layout">
+          <label class="admin-field"><span>Вигляд банера</span><select name="layout">
             ${Object.entries(LAYOUTS).map(([value, item]) => `<option value="${value}">${escape(item.label)}</option>`).join("")}</select></label>
           ${urlField("imageUrl", "Зображення", { required: true, upload: canEdit, hint: URL_HINT })}
           ${urlField("mobileImageUrl", "Зображення для телефона", { upload: canEdit, hint: "Для екранів до 640 пікселів. Якщо поле порожнє, використаємо основне фото." })}
@@ -78,8 +78,8 @@ function editorDialog(canEdit) {
           </div>
           ${textField("imageFocus", "Фокус фото по горизонталі, %", "number", { hint: "0 — тримати в кадрі лівий край, 100 — правий, 50 — центр." })}
           ${textField("imageAlt", "Опис зображення", "text", { maxLength: 200, full: true, hint: "Для незрячих і пошуковиків. Порожнє поле: фото декоративне." })}
-          ${urlField("logoUrl", "Логотип бренду", { upload: canEdit, hint: "Необов’язково. Показується над заголовком слайда.", heroOnly: true })}
-          <label class="admin-field" data-hero-only><span>Назва бренду на логотипі</span><input name="logoAlt" maxlength="80"></label>
+          ${urlField("logoUrl", "Логотип бренду", { upload: canEdit, hint: "Без логотипа над заголовком з’явиться назва бренду.", heroOnly: true })}
+          <label class="admin-field" data-hero-only><span>Назва бренду в перемикачі</span><input name="logoAlt" maxlength="80"></label>
           <label class="admin-field admin-field--full"><span>Надзаголовок</span><textarea name="kicker" maxlength="120" rows="2"></textarea>
             <small data-hero-only>Дрібний текст над заголовком; можна 2–3 рядки. На телефоні в слайді не показується.</small></label>
           ${textField("title", "Заголовок", "text", { maxLength: 160, full: true, required: true })}
@@ -206,7 +206,7 @@ function bindBanners(container, api, initial) {
     const hero = field("placement").value === "hero";
     dialog.querySelectorAll("[data-hero-only]").forEach(node => { node.hidden = !hero; });
     dialog.querySelectorAll("[data-promo-only]").forEach(node => { node.hidden = hero; });
-    if (hero) field("layout").value = "cover";
+    field("imageFocus").closest("label").hidden = field("layout").value === "product";
     syncPreview();
   };
   const syncPreview = () => {
@@ -360,7 +360,7 @@ function readForm(form) {
   const placement = value("placement");
   return {
     placement,
-    layout: placement === "hero" ? "cover" : value("layout"),
+    layout: value("layout"),
     imageUrl: value("imageUrl"),
     mobileImageUrl: value("mobileImageUrl"),
     imageAlt: value("imageAlt"),

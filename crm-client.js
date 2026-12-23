@@ -77,6 +77,11 @@
     // "КОД 10 примітка" → { code, quantity, note }; one position per line.
     parseSpecLines(text) {
       return String(text || "").split(/\r?\n/).map(line => line.trim()).filter(Boolean).slice(0, 200).map(line => {
+        // Basket and spreadsheet rows can contain spaces in a SKU.
+        const columns = line.split("\t").map(column => column.trim());
+        if (columns.length >= 2 && columns[0] && /^\d{1,6}$/.test(columns[1])) {
+          return { code: columns[0].slice(0, 120), quantity: Number(columns[1]), note: columns.slice(2).join(" ").slice(0, 240) || null };
+        }
         const match = line.match(/^(\S+)(?:\s+[x×*]?\s*(\d{1,6})(?:\s*(?:шт\.?|pcs)?)?)?(?:\s+(.*))?$/i);
         if (!match) return { code: line.slice(0, 120), quantity: null, note: null };
         return { code: match[1].slice(0, 120), quantity: match[2] ? Number(match[2]) : null, note: match[3] ? match[3].slice(0, 240) : null };

@@ -304,6 +304,51 @@
   }
 
   const pendingAnalytics = [];
+  // Only controlled banner metadata is measured. Never include customer input or URLs.
+  const seenPromotions = new Set();
+  function promotionEvent(event, link) {
+    if (!analyticsAllowed() || !link) return;
+    const item = link.closest(".storefront-slide, .storefront-promo");
+    if (!item || !item.closest(".storefront")) return;
+    const slot = item.classList.contains("storefront-slide") ? "hero" : "promo";
+    const title = item.querySelector("h2")?.textContent?.trim().slice(0, 100);
+    if (!title) return;
+    const key = item.dataset.promotionId || slot + "-" + title;
+    if (event === "view_promotion") {
+      if (seenPromotions.has(key)) return;
+      seenPromotions.add(key);
+    }
+    track(event, { promotion_id: key, promotion_name: title, creative_slot: slot });
+  }
+  document.addEventListener("click", event => {
+    const link = event.target.closest?.(".storefront-slide__link, .storefront-promo__action");
+    if (link && !event.defaultPrevented) promotionEvent("select_promotion", link);
+    if (event.target.closest?.(".cart-spec-link")) track("cart_quote_start", {});
+    if (event.target.closest?.('.pdp-buy--consult')) track("product_inquiry_start", {});
+  });
+  function observePromotions() {
+    const section = document.querySelector(".storefront");
+    if (!section || typeof IntersectionObserver !== "function") return;
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (entry.intersectionRatio >= .5 && !document.hidden && !entry.target.closest("[inert]")) {
+          promotionEvent("view_promotion", entry.target);
+        }
+      }
+    }, { threshold: .5 });
+    const refresh = () => {
+      observer.disconnect();
+      section.querySelectorAll(".storefront-slide.is-active, .storefront-promo.is-active").forEach(item => observer.observe(item));
+    };
+    const updates = new MutationObserver(changes => {
+      if (changes.some(change => change.target.closest?.(".storefront-showcase, .storefront-promos") ||
+        Array.from(change.addedNodes).some(node => node.matches?.(".storefront-showcase")))) refresh();
+    });
+    updates.observe(section, { childList: true, subtree: true, attributeFilter: ["inert"] });
+    document.addEventListener("visibilitychange", refresh);
+    listeners.add(refresh);
+    refresh();
+  }
   const purchaseIds = new Set();
   let configuredGoogle = null;
   function sendAnalytics(event, details) {
@@ -517,12 +562,13 @@
   window.sofievkaSiteSettings = Object.freeze({
     get current() { return current; },
     defaults: DEFAULTS,
-    ready: load().then(settings => { attribution(); return settings; }),
+    ready: load().then(settings => { attribution(); observePromotions(); return settings; }),
     onChange(listener) { listeners.add(listener); return () => listeners.delete(listener); },
     applyHooks,
     openCookieSettings,
     attribution,
     trackCommerce,
+    trackEmptySearch() { track("search_no_results", {}); },
     trackLead(type) { track("form_submit", { form_type: type }); },
     phoneHref,
     mapEmbed,

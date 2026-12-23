@@ -169,7 +169,8 @@ function setupHeroSlider() {
   const slider = document.querySelector("[data-slider]");
   const track = slider?.querySelector("[data-slider-track]");
   const slides = [...(slider?.querySelectorAll("[data-slide]") || [])];
-  const dots = [...(slider?.querySelectorAll("[data-slide-dot]") || [])];
+  const picker = slider?.querySelector("[data-slide-picker]");
+  const pause = slider?.querySelector("[data-slide-pause]");
   const live = slider?.querySelector("[data-slide-live]");
   if (!slider || !track || !slides.length || slider.dataset.sliderReady === "true") return;
   slider.dataset.sliderReady = "true";
@@ -177,8 +178,17 @@ function setupHeroSlider() {
   let index = 0;
   let timer;
   let pointerStart = null;
-  let paused = false;
-  const autoplay = slider?.dataset.sliderAutoplay !== "false";
+  let swiped = false;
+  let paused = reducedMotion;
+  let selecting = false;
+  const autoplay = slider.dataset.sliderAutoplay !== "false" && slides.length > 1;
+  const labels = slides.map(slide => slide.dataset.brandLabel || slide.querySelector("h2")?.textContent || "Слайд");
+  picker?.replaceChildren(...labels.map((label, i) => {
+    const option = document.createElement("option");
+    option.value = String(i);
+    option.textContent = String(i + 1).padStart(2, "0") + " / " + slides.length + "  ·  " + label;
+    return option;
+  }));
 
   const render = (nextIndex, announce = true) => {
     index = (nextIndex + slides.length) % slides.length;
@@ -207,93 +217,76 @@ function setupHeroSlider() {
       });
     });
 
-    dots.forEach(dot => dot.classList.remove("is-active"));
-    void slider.offsetWidth;
-    dots.forEach((dot, dotIndex) => {
-      const active = dotIndex === index;
-      if (active) dot.classList.add("is-active");
-      dot.setAttribute("aria-selected", String(active));
-      dot.tabIndex = active ? 0 : -1;
-    });
-
-    if (announce && live) live.textContent = `Показано слайд ${index + 1} з ${slides.length}`;
+    if (picker) picker.value = String(index);
+    slider.classList.toggle("is-product", slides[index].classList.contains("storefront-slide--product"));
+    if (announce && live) live.textContent = `${labels[index]}, слайд ${index + 1} з ${slides.length}`;
   };
 
   const stop = () => window.clearInterval(timer);
   const start = () => {
     stop();
-    if (autoplay && !reducedMotion && !paused) timer = window.setInterval(() => (slider.isConnected ? render(index + 1, false) : stop()), 7000);
+    pause?.setAttribute("aria-label", paused ? "Увімкнути автопоказ" : "Призупинити автопоказ");
+    slider.classList.toggle("is-paused", paused);
+    if (autoplay && !paused && !selecting && !document.hidden) {
+      timer = window.setInterval(() => slider.isConnected ? render(index + 1, false) : stop(), 7000);
+    }
   };
-
-  slider.querySelector("[data-slide-prev]")?.addEventListener("click", () => {
-    render(index - 1);
+  const go = next => {
+    render(next);
     start();
-  });
-
-  slider.querySelector("[data-slide-next]")?.addEventListener("click", () => {
-    render(index + 1);
-    start();
-  });
-
-  dots.forEach(dot => dot.addEventListener("click", () => {
-    render(Number(dot.dataset.slideDot));
-    start();
-  }));
-
-  // Only keyboard focus pauses the slides. Hovering did too, and a click or tap on an arrow or dot left the button
-  // focused: a cursor resting on the banner after a reload, or one tap on a phone, stopped the slider for good.
-  slider.addEventListener("focusin", event => {
-    if (!event.target.matches?.(":focus-visible")) return;
+  };
+  slider.querySelector("[data-slide-prev]")?.addEventListener("click", () => go(index - 1));
+  slider.querySelector("[data-slide-next]")?.addEventListener("click", () => go(index + 1));
+  picker?.addEventListener("change", () => {
     paused = true;
-    slider.classList.add("is-paused");
-    stop();
+    go(Number(picker.value));
+  });
+  pause?.addEventListener("click", () => {
+    selecting = false;
+    paused = !paused;
+    start();
+  });
+  slider.addEventListener("focusin", event => {
+    if (event.target === picker || event.target.matches?.(":focus-visible")) {
+      selecting = true;
+      stop();
+    }
   });
   slider.addEventListener("focusout", event => {
-    if (!slider.contains(event.relatedTarget)) {
-      paused = false;
-      slider.classList.remove("is-paused");
+    if (event.target === picker || !slider.contains(event.relatedTarget)) {
+      selecting = false;
       start();
     }
   });
-
   slider.addEventListener("keydown", event => {
-    if (event.key === "ArrowLeft") {
-      event.preventDefault();
-      render(index - 1);
-    }
-    if (event.key === "ArrowRight") {
-      event.preventDefault();
-      render(index + 1);
-    }
+    if (event.target === picker || !["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+    event.preventDefault();
+    const returnFocus = track.contains(event.target);
+    go(index + (event.key === "ArrowLeft" ? -1 : 1));
+    if (returnFocus) slides[index].querySelector("a")?.focus({ preventScroll: true });
   });
-
-  slider.addEventListener("pointerdown", event => {
+  track.addEventListener("pointerdown", event => {
+    swiped = false;
     if (event.pointerType !== "mouse") pointerStart = event.clientX;
   });
-  slider.addEventListener("pointerup", event => {
+  track.addEventListener("pointercancel", () => { pointerStart = null; });
+  track.addEventListener("pointerup", event => {
     if (pointerStart === null) return;
     const distance = event.clientX - pointerStart;
-    if (Math.abs(distance) > 50) render(index + (distance < 0 ? 1 : -1));
     pointerStart = null;
-    start();
+    if (Math.abs(distance) <= 50) return;
+    swiped = true;
+    go(index + (distance < 0 ? 1 : -1));
   });
-
-  const onVisibility = () => {
-    // A slider replaced by the banners from /admin/banners lets go of the page.
-    if (!slider.isConnected) {
-      stop();
-      document.removeEventListener("visibilitychange", onVisibility);
-      return;
-    }
-    if (document.hidden) {
-      slider.classList.add("is-paused");
-      stop();
-    } else {
-      slider.classList.toggle("is-paused", paused);
-      start();
-    }
-  };
-  document.addEventListener("visibilitychange", onVisibility);
+  track.addEventListener("click", event => {
+    if (swiped && event.detail) event.preventDefault();
+    swiped = false;
+  });
+  document.addEventListener("visibilitychange", start);
+  slider.addEventListener("slider-dispose", () => {
+    stop();
+    document.removeEventListener("visibilitychange", start);
+  }, { once: true });
 
   render(0, false);
   start();
@@ -1290,6 +1283,10 @@ function bannerButtonContent(label) {
 
 function buildHeroSlide(banner, index, total) {
   const slide = bannerElement("article", `storefront-slide${index === 0 ? " is-active" : ""}`);
+  const product = banner.layout === "product";
+  slide.classList.toggle("storefront-slide--product", product);
+  slide.dataset.brandLabel = banner.logoAlt || banner.title;
+  if (banner.id) slide.dataset.promotionId = banner.id;
   slide.dataset.slide = "";
   slide.setAttribute("aria-label", `Слайд ${index + 1} з ${total}`);
   const link = bannerElement("a", "storefront-slide__link");
@@ -1303,6 +1300,8 @@ function buildHeroSlide(banner, index, total) {
     brand.width = 180;
     brand.height = 72;
     content.append(brand);
+  } else if (banner.logoAlt) {
+    content.append(bannerElement("strong", "storefront-slide__wordmark", banner.logoAlt));
   }
   if (banner.kicker) {
     const kicker = bannerElement("p", "storefront-slide__technical");
@@ -1320,7 +1319,7 @@ function buildHeroSlide(banner, index, total) {
     button.append(...bannerButtonContent(banner.buttonLabel));
     content.append(button);
   }
-  link.append(bannerImage(banner, "storefront-slide__image", { eager: index === 0 }), content);
+  link.append(bannerImage(banner, "storefront-slide__image", { eager: index === 0, focus: !product }), content);
   slide.append(link);
   return slide;
 }
@@ -1328,6 +1327,7 @@ function buildHeroSlide(banner, index, total) {
 function buildPromoTile(banner) {
   const product = banner.layout === "product";
   const tile = bannerElement("article", `storefront-promo storefront-promo--${product ? "water" : "climate"}`);
+  if (banner.id) tile.dataset.promotionId = banner.id;
   const copy = bannerElement("div", "storefront-promo__copy");
   if (banner.kicker) copy.append(bannerElement("span", "storefront-promo__brand", banner.kicker));
   copy.append(bannerElement("h2", "", banner.title));
@@ -1348,23 +1348,13 @@ function renderHomepageHero(hero, original) {
   const fresh = original.cloneNode(true);
   if (hero.length) {
     const track = fresh.querySelector("[data-slider-track]");
-    const dots = fresh.querySelector(".storefront-showcase__dots");
     const footer = fresh.querySelector(".storefront-showcase__footer");
     track.style.transform = "";
     track.replaceChildren(...hero.map((banner, index) => buildHeroSlide(banner, index, hero.length)));
-    dots?.replaceChildren(...hero.map((banner, index) => {
-      const dot = document.createElement("button");
-      dot.type = "button";
-      dot.dataset.slideDot = String(index);
-      dot.setAttribute("role", "tab");
-      dot.setAttribute("aria-selected", String(index === 0));
-      dot.setAttribute("aria-label", `Показати слайд ${index + 1}`);
-      if (index === 0) dot.className = "is-active";
-      return dot;
-    }));
     if (footer) footer.style.display = hero.length > 1 ? "" : "none";
     fresh.dataset.sliderAutoplay = hero.length > 1 ? "true" : "false";
   }
+  slider.dispatchEvent(new Event("slider-dispose"));
   slider.replaceWith(fresh);
   if (wasReady) setupHeroSlider();
 }
@@ -1403,7 +1393,7 @@ function setupHomepageBanners() {
     if (!Array.isArray(data?.hero) || !Array.isArray(data?.promo)) return;
     // Slow checks from a previous visit cannot overwrite newer (including empty) settings.
     const current = ++revision;
-    publicBanners(data.hero, 8).then(hero => {
+    publicBanners(data.hero, 12).then(hero => {
       if (current === revision && (hero.length || current > 1)) renderHomepageHero(hero, original);
     });
     publicBanners(data.promo, stacks.length).then(promo => {

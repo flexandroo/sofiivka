@@ -410,9 +410,40 @@
   function cartSummaryRows(totals) {
     return `<div><dt>Товари, ${totals.quantityLabel}</dt><dd>${totals.total ? money(totals.total) : "—"}</dd></div>${totals.unpriced ? `<div><dt>Ціна за запитом</dt><dd>${totals.unpriced} поз.</dd></div>` : ""}<div><dt>Доставка</dt><dd>після уточнення</dd></div><div class="order-summary__total"><dt>До оплати</dt><dd>${totalLabel(totals)}</dd></div>`;
   }
+  // Use the current basket locally. The URL carries no customer or item data.
+  function cartSpecification() {
+    const lines = Object.entries(cart());
+    const saved = Object.values(savedCart()).filter(value => Number(value) > 0);
+    if (!lines.length || lines.length !== saved.length) return "";
+    return lines.map(([id, quantity]) => {
+      const product = productById(id);
+      const sku = (displaySku(product) || String(id)).replace(/[\r\n\t]/g, " ").trim();
+      const unit = salesUnits.code(product) === "m" ? "м" : "шт.";
+      const title = String(product.title || "").replace(/\s+/g, " ").trim().slice(0, 150);
+      return [sku, quantity, unit + " · " + title].join("\t");
+    }).join("\n");
+  }
+
+  function prepareCartSpecification(form) {
+    const field = form.elements.namedItem("spec");
+    if (!field) return;
+    field.addEventListener("input", () => field.setCustomValidity(""));
+    if (field.value || new URLSearchParams(location.search).get("from") !== "cart") return;
+    const text = cartSpecification();
+    const ready = text && text.length <= field.maxLength;
+    const hint = document.createElement("p");
+    hint.className = ready ? "notice" : "notice notice--error";
+    hint.setAttribute("role", "status");
+    hint.textContent = ready
+      ? "Позиції перенесено з кошика. Перевірте коди та кількість. Зміни в цій формі не вплинуть на кошик."
+      : "Не вдалося перенести весь кошик. Перевірте товари або введіть список вручну.";
+    if (ready) field.value = text;
+    form.querySelector(".form-grid")?.before(hint);
+  }
+
   function cartMarkup(lines){
     if(!lines.length) return `<div class="empty-state"><h2>Кошик порожній</h2><p>Додайте товар з каталогу, щоб перейти до оформлення.</p><a class="button button--primary" href="/catalog">До каталогу</a></div>`;
-    return `<div class="cart-layout"><div class="cart-items">${lines.map(([id,q])=>cartLineMarkup(id,q)).join("")}</div><aside class="order-summary"><h2>Разом</h2><dl data-cart-summary>${cartSummaryRows(cartTotals(lines))}</dl><a class="button button--primary" href="/checkout">Перейти до оформлення</a></aside></div>`;
+    return `<div class="cart-layout"><div class="cart-items">${lines.map(([id,q])=>cartLineMarkup(id,q)).join("")}</div><aside class="order-summary"><h2>Разом</h2><dl data-cart-summary>${cartSummaryRows(cartTotals(lines))}</dl><a class="button button--primary" href="/checkout">Перейти до оформлення</a><a class="cart-spec-link" href="/partnership?from=cart#specification">Запросити розрахунок кошика</a></aside></div>`;
   }
   // A quantity change updates its line and the summary in place: rebuilding the list would drop the click on
   // «Перейти до оформлення» that blurs the quantity field. Only a removal (or its «Повернути») rebuilds it.
@@ -691,6 +722,7 @@
     document.querySelectorAll("[data-lead-form]").forEach(form=>{
       if(form.dataset.leadBound) return;
       form.dataset.leadBound="1";
+      prepareCartSpecification(form);
       const errorBox=form.querySelector("[data-lead-error]");
       const submit=form.querySelector('[type="submit"]');
       const idleLabel=submit?.textContent;
@@ -704,6 +736,12 @@
         phoneInput?.setCustomValidity(phoneDigits.length>=9&&phoneDigits.length<=15?"":"Вкажіть номер телефону, наприклад 067 123 45 67");
         if(!form.reportValidity()) return;
         const spec=String(data.get("spec")||"");
+        const specInput = form.elements.namedItem("spec");
+        if (specInput && spec.split(/\r?\n/).filter(line => line.trim()).length > 200) {
+          specInput.setCustomValidity("Можна надіслати до 200 позицій за один раз.");
+          specInput.reportValidity();
+          return;
+        }
         if(submit){ submit.disabled=true; submit.setAttribute("aria-busy","true"); submit.textContent="Надсилаємо…"; }
         try{
           const result=await window.sofievkaCrm.submitLead({
@@ -724,11 +762,18 @@
     const requested = new URLSearchParams(location.search).get("product");
     const form = document.querySelector('[data-lead-form="contact"]');
     const message = form?.querySelector('textarea[name="message"]');
-    if (!requested || !message) return;
+    if (!message || message.value) return;
+    const intent = new URLSearchParams(location.search).get("intent");
+    if (!requested && intent === "selection") {
+      message.value = "Прошу допомогти з підбором обладнання. ";
+      document.querySelector("#contact-form")?.scrollIntoView({ block: "start" });
+      return;
+    }
+    if (!requested) return;
     const product = productById(requested) || PRODUCTS.find(item => item.sku === requested) || null;
     const code = product ? displaySku(product) : requested;
     const name = product ? `${product.title}${code ? ` (код ${code})` : ""}` : `товар з кодом ${code}`;
-    message.value = `Прошу уточнити ціну та наявність: ${name}.`;
+    message.value = intent === "match" ? `Прошу підібрати сумісні комплектуючі або аналог для ${name}.` : `Прошу уточнити ціну й наявність товару ${name}.`;
     form.querySelector(".form-section > p")?.insertAdjacentHTML("afterend", product
       ? `<p class="lead-product">Запит щодо товару: <a href="${productUrl(product)}">${escapeHtml(product.title)}</a></p>`
       : `<p class="lead-product">Запит щодо товару з кодом ${escapeHtml(code)}</p>`);
@@ -783,7 +828,8 @@
         const quantity=cart()[add.dataset.add]||qty;
         document.querySelectorAll(`[data-add="${CSS.escape(add.dataset.add)}"]`).forEach(button=>{
           button.classList.add("is-in-cart");
-          button.textContent=`У кошику · ${salesUnits.quantityLabel(quantity, productById(add.dataset.add))}`;
+          const label = button.querySelector("[data-buy-label]") || button;
+          label.textContent=`У кошику · ${salesUnits.quantityLabel(quantity, productById(add.dataset.add))}`;
           button.setAttribute("aria-label",`У кошику ${salesUnits.quantityLabel(quantity, productById(add.dataset.add))} Додати ще`);
         });
       }
@@ -1328,12 +1374,12 @@
     const { product, purchase, favoriteActive, compareActive } = view;
     const phone = window.sofievkaSiteSettings?.current?.stores?.[0]?.phones?.[0] || "+38 (050) 358-22-84";
     const phoneLink = `tel:+${phone.replace(/\D/g, "")}`;
-    const quantity = purchase.purchasable ? `<div class="pdp-quantity" aria-label="Кількість, ${salesUnits.label(product)}"><button type="button" data-pdp-qty-change="-1" aria-label="Зменшити кількість">−</button><input type="number" min="1" max="99" step="1" value="1" inputmode="numeric" data-product-qty aria-label="Кількість, ${salesUnits.label(product)}"><button type="button" data-pdp-qty-change="1" aria-label="Збільшити кількість">+</button></div><span class="pdp-unit">${salesUnits.label(product)}</span>` : "";
+    const quantity = purchase.purchasable ? `<div class="pdp-quantity" aria-label="Кількість, ${salesUnits.label(product)}"><button type="button" data-pdp-qty-change="-1" aria-label="Зменшити кількість">−</button><input type="number" min="1" max="${CART_MAX_QUANTITY}" step="1" value="1" inputmode="numeric" data-product-qty aria-label="Кількість, ${salesUnits.label(product)}"><button type="button" data-pdp-qty-change="1" aria-label="Збільшити кількість">+</button></div><span class="pdp-unit">${salesUnits.label(product)}</span>` : "";
     return `<div class="pdp-purchase" data-pdp-purchase>
       <div class="pdp-purchase__line"><span class="buy-box__status buy-box__status--${escapeHtml(purchase.status)}"><i aria-hidden="true"></i>${escapeHtml(purchase.statusLabel)}</span>${renderPdpPrice(view)}</div>
       <div class="pdp-buy-row${purchase.purchasable ? "" : " pdp-buy-row--single"}">${quantity}${renderPdpPrimaryAction(view)}<p class="pdp-call">Потрібна порада? <a href="${escapeHtml(phoneLink)}" data-site-primary-phone>${escapeHtml(phone)}</a></p></div>
       <div class="pdp-secondary-actions"><button class="pdp-favorite${favoriteActive ? " is-active" : ""}" type="button" data-favorite="${escapeHtml(product.id)}" aria-label="${favoriteActive ? "Видалити з обраного" : "Додати в обране"}" aria-pressed="${favoriteActive}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78Z"/></svg><span>${favoriteActive ? "В обраному" : "В обране"}</span></button><button class="pdp-compare${compareActive ? " is-active" : ""}" type="button" data-compare="${escapeHtml(product.id)}" aria-label="${compareActive ? "Видалити з порівняння" : "Додати до порівняння"}" aria-pressed="${compareActive}">${pdpIcon("Порівняти")}<span>${compareActive ? "У порівнянні" : "Порівняти"}</span></button></div>
-      <p class="pdp-service-note">Ціну, наявність і комплектність менеджер підтвердить перед оплатою.</p>
+      <p class="pdp-service-note">Ціну, наявність і комплектність менеджер підтвердить перед оплатою. <a href="/contact?product=${encodeURIComponent(product.id)}&amp;intent=match#contact-form">Підібрати аналог або комплектуючі</a></p>
     </div>`;
   }
 
@@ -2010,7 +2056,8 @@
           }
         } else found = window.sofievkaCatalogSearch?.search(query) || { products: [], totalProducts: 0, categories: [], brands: [] };
         if (!found.totalProducts) {
-          root.innerHTML = `<div class="empty-state search-empty"><span aria-hidden="true">0</span><h2>За запитом «${escapeHtml(query)}» нічого не знайдено</h2><p>Перевірте написання або введіть точну модель чи артикул.</p><ul><li>Перевірте написання</li><li>Введіть модель або артикул</li><li>Перейдіть до каталогу</li></ul><a class="button button--primary" href="/catalog">До каталогу</a></div>`;
+          window.sofievkaSiteSettings?.trackEmptySearch?.();
+          root.innerHTML = `<div class="empty-state search-empty"><h2>За запитом «${escapeHtml(query)}» нічого не знайдено</h2><p>Спробуйте пошук за артикулом або надішліть модель менеджеру для підбору аналога.</p><div class="search-empty__actions"><a class="button button--primary" href="/contact?intent=selection#contact-form">Попросити про підбір</a><a href="/catalog">До каталогу</a></div></div>`;
         } else {
           const related = [...found.categories.slice(0, 3).map(hit => `<a href="${escapeHtml(hit.href || CATALOG.categoryUrl(hit.entity.id))}"><span>Категорія</span>${escapeHtml(hit.entity.title)} <small>${productCountLabel(hit.count)}</small></a>`), ...found.brands.slice(0, 2).map(hit => `<a href="${escapeHtml(hit.href || CATALOG.brandUrl(hit.entity.id))}"><span>Бренд</span>${escapeHtml(hit.entity.name)} <small>${productCountLabel(hit.count)}</small></a>`)].join("");
           let visible = 24;
@@ -2083,7 +2130,7 @@
       document.querySelector("[data-product-gallery]")?.addEventListener("keydown", galleryKeys);
 
       const quantityInput = document.querySelector("[data-product-qty]");
-      const normalizeQuantity = value => Math.min(99, Math.max(1, Math.round(Number(value) || 1)));
+      const normalizeQuantity = value => Math.min(CART_MAX_QUANTITY, Math.max(1, Math.round(Number(value) || 1)));
       document.querySelectorAll("[data-pdp-qty-change]").forEach(button => button.addEventListener("click", () => {
         if (!quantityInput) return;
         quantityInput.value = normalizeQuantity(Number(quantityInput.value) + Number(button.dataset.pdpQtyChange));

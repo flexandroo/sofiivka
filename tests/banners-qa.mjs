@@ -44,9 +44,15 @@ for (const text of ["Насоси для стабільної роботи си�
   "Чиста вода у вашому домі", "Комфорт у будь-який сезон", "assets/images/home-hero-termojet-pumps-v1.jpg",
   "assets/products/ecosoft/mo650mecostd/01.webp", "assets/images/hero-climate.webp"]) {
   assert.ok(migration.includes(text), `seed has ${text}`);
-  const storefrontText = text === "Чиста вода у вашому домі" ? "Чиста вода для дому" : text === "assets/images/home-hero-termojet-pumps-v1.jpg" ? text.replace(/\.jpg$/, ".webp") : text;
-  assert.ok(index.includes(storefrontText), `index.html still has ${storefrontText}`);
 }
+assert.match(index, /Циркуляційні насоси/);
+assert.match(index, /Питна вода для дому/);
+assert.match(index, /data-slide-picker/);
+assert.match(index, /data-slide-pause/);
+assert.match(script, /publicBanners\(data.hero, 12\)/);
+assert.match(view, /до 12 активних/);
+assert.match(index, /href="\/catalog\/heating\/system-circulation\?brand=termojet"/);
+assert.match(index, /href="\/catalog\/water-treatment\/drinking-water\/reverse-osmosis"/);
 // The first promo now links to the whole water treatment category.
 assert.ok(migration.includes("MO650MECOSTD"));
 assert.match(index, /href="\/catalog\/water-treatment"/);

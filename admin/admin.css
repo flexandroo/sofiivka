@@ -1352,13 +1352,25 @@ ol {
 
 .admin-products-filters {
   display: grid;
-  grid-template-columns: minmax(240px, 1.55fr) repeat(2, minmax(135px, .72fr)) minmax(240px, 1.25fr) repeat(3, minmax(130px, .7fr));
+  grid-template-columns: minmax(220px, 1.4fr) repeat(3, minmax(150px, 1fr));
   gap: 10px;
   margin-bottom: 14px;
   padding: 14px;
   border: 1px solid var(--divider);
   background: var(--surface);
 }
+
+.admin-data-row small a, .admin-issue-scope a {
+  color: var(--text-primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.admin-issue-scope {
+  margin: 0 0 12px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.admin-issue-scope a { margin-left: 12px; }
 
 .admin-products-filters label {
   display: grid;
@@ -2240,7 +2252,7 @@ ol {
 }
 
 @media (max-width: 1280px) {
-  .admin-products-filters { grid-template-columns: minmax(240px, 1.4fr) repeat(3, minmax(150px, .8fr)); }
+  .admin-products-filters { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .admin-editor-layout { grid-template-columns: 168px minmax(480px, 1fr); }
   .admin-editor-context { position: static; grid-column: 2; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .admin-asset-row { grid-template-columns: 58px minmax(220px, 1fr) 105px 105px; }

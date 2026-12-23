@@ -86,7 +86,7 @@ export async function run(db) {
   }
   await expectError(save(db, null, { ...base, linkUrl: "javascript:alert(1)" }, null), /Посилання: потрібна адреса/, "bad link");
   await expectError(save(db, null, { ...base, mobileImageUrl: "ftp://x" }, null), /Зображення для телефона/, "bad mobile");
-  await expectError(save(db, null, { ...base, layout: "product" }, null), /на всю площу/, "hero product layout");
+  await expectError(save(db, null, { ...base, layout: "unknown" }, null), /Невідомий вигляд/, "unknown layout");
   await expectError(save(db, null, { ...base, placement: "sidebar" }, null), /місце показу/, "bad placement");
   await expectError(save(db, null, { ...base, imageFocus: 140 }, null), /від 0 до 100/, "bad focus");
   await expectError(save(db, null, { ...base, title: "x".repeat(161) }, null), /не довше 160/, "long title");
@@ -160,5 +160,12 @@ export async function run(db) {
   assert.equal(owned.title, "<img src=x onerror=alert(1)>", "text is stored as text; the storefront renders it with textContent");
   assert.equal(owned.updatedBy, "Власник");
 
-  console.log(JSON.stringify({ status: "ok", scenarios: 9, suite: "banners" }));
+  assert.equal((await list(db)).limits.hero, 12);
+  for (let i = 0; i < 11; i++) {
+    await save(db, null, { ...base, title: "Слайд " + i, layout: "product" }, null);
+  }
+  const twelve = (await publicBanners(db)).hero;
+  assert.equal(twelve.length, 12);
+  assert.equal(twelve.at(-1).layout, "product");
+  console.log(JSON.stringify({ status: "ok", scenarios: 10, suite: "banners" }));
 }

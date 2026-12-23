@@ -179,6 +179,11 @@ assert.equal((await resolve({ kind: "catalog", path: "heating/none" })).missing,
 assert.equal((await resolve({ kind: "catalog", path: "heating/old" })).missing, true);
 assert.equal((await resolve({ kind: "catalog", path: "heating/boilers" })).page.robots, "index,follow");
 assert.equal((await resolve({ kind: "catalog", path: "heating/boilers", search: "?brand=wilo" })).page.robots, "noindex,follow");
+let brandFilter;
+await resolve({ kind: "catalog", path: "heating/boilers", search: "?brand=wilo" }, {
+  get_catalog_products(args) { brandFilter = args.brand_ids; return { products: [], total: 0 }; }
+});
+assert.deepEqual(brandFilter, ["wilo"], "the first response respects the banner brand");
 assert.equal((await resolve({ kind: "catalog", path: "heating/empty" })).page.robots, "noindex,follow");
 assert.match((await resolve({ kind: "catalog", path: "heating" })).page.body, /href="\/catalog\/heating\/boilers"/);
 assert.equal((await resolve({ kind: "catalog", path: "water-supply/water-treatment/anything" })).missing, true);

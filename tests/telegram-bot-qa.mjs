@@ -108,6 +108,17 @@ const claimedKeyboard = renderModule.actionKeyboard({ ...summary, assignedTo: "s
 const claimedCallbacks = claimedKeyboard.inline_keyboard.flat().map(button => button.callback_data).filter(Boolean);
 assert.ok(claimedCallbacks.includes("s:o:1048:confirmed"));
 
+const longItems = Array.from({ length: 40 }, () => ({
+  sku: "B".repeat(60), title: "Довгий код & модель ".repeat(10), quantity: 99, unitAmount: 500, lineTotal: 49500
+}));
+const longCard = renderModule.renderCard({ ...summary, contactName: "І".repeat(160), contactEmail: "i".repeat(245),
+  customerComment: "І".repeat(500), items: longItems }, "https://sofievka.vercel.app");
+assert.ok(longCard.replace(/<[^>]*>/g, "").replaceAll("&amp;", "&").length < 4096);
+assert.match(longCard, /…ще \d+ поз\./);
+assert.match(longCard, /Післяплата/);
+assert.match(longCard, /Відкрити в адмінці/);
+assert.equal(renderModule.waitLabel(new Date(Date.now() - 7500000).toISOString()), "2 год 5 хв");
+
 // Run the webhook dispatcher with a fake service and Telegram transport. No network.
 const { stripTypeScriptTypes } = await import("node:module");
 const code = stripTypeScriptTypes(bot.slice(bot.indexOf("const DEFAULT_ADMIN_BASE_URL"), bot.indexOf("async function handleWebhook")));

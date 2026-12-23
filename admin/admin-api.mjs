@@ -90,7 +90,7 @@ export function createAdminApi(config, getAccessToken, { fetchImplementation = g
   }
 
   async function listProducts(filters = {}, { signal } = {}) {
-    return rpc("admin_list_products", {
+    const params = {
       query_text: filters.query || null,
       filter_category_id: filters.categoryId || null,
       filter_brand_id: filters.brandId || null,
@@ -100,7 +100,9 @@ export function createAdminApi(config, getAccessToken, { fetchImplementation = g
       sort_mode: filters.sort || "updated-desc",
       page_number: Math.max(1, Number(filters.page) || 1),
       page_size: Math.min(100, Math.max(1, Number(filters.pageSize) || 50))
-    }, signal);
+    };
+    return filters.issue ? rpc("admin_storefront_issues", { ...params, issue: filters.issue }, signal)
+      : rpc("admin_list_products", params, signal);
   }
 
   async function getProduct(legacyId, { signal } = {}) {

@@ -175,6 +175,17 @@
 .order-summary dl div { display: flex; justify-content: space-between; gap: 20px; }
 .order-summary__total { padding-top: 18px; border-top: 1px solid rgba(255,255,255,.18); color: #fff !important; font-weight: 700; }
 .order-summary .button { width: 100%; }
+.cart-spec-link {
+  display: block;
+  padding: 16px 0 4px;
+  color: #fff;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.cart-spec-link:hover, .cart-spec-link:focus-visible { color: var(--yellow); }
 .empty-state { padding: clamp(52px, 8vw, 110px) 24px; border: 1px solid var(--divider); background: var(--surface); text-align: center; }
 .empty-state h2 { font-size: clamp(26px, 3vw, 38px); }
 .empty-state p { max-width: 520px; margin: 12px auto 26px; color: var(--text-secondary); }
@@ -302,7 +313,9 @@
 .search-related a > span { color: var(--text-secondary); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; }
 .search-related small { color: var(--text-secondary); font-weight: 500; }
 .search-empty > span:first-child { display: inline-grid; width: 58px; height: 58px; margin: 0 auto 18px; place-items: center; border: 1px solid var(--divider); border-radius: 50%; color: var(--text-secondary); font-size: 22px; }
-.search-empty ul { width: fit-content; margin: 0 auto 26px; color: var(--text-secondary); text-align: left; }
+.search-empty h2 { overflow-wrap: anywhere; }
+.search-empty__actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 14px 24px; }
+.search-empty__actions a:not(.button), .pdp-service-note a { color: var(--graphite); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 
 .compare-scroll { overflow-x: auto; }
 .compare-table { min-width: 860px; width: 100%; border-collapse: collapse; background: var(--surface); }
@@ -825,7 +838,8 @@ body[data-page="product"] {
 .pdp-secondary-actions .pdp-icon { width: 17px; height: 17px; }
 .pdp-secondary-actions button:hover, .pdp-secondary-actions button.is-active { color: var(--graphite); }
 .pdp-secondary-actions .pdp-favorite.is-active svg { fill: currentColor; }
-.pdp-service-note { margin-top: 8px; color: var(--text-subtle); font-size: 10px; line-height: 1.45; }
+.pdp-service-note { margin-top: 8px; color: var(--text-subtle); font-size: 12px; line-height: 1.45; }
+.pdp-service-note a { display: block; width: fit-content; padding-block: 8px; }
 
 .pdp-trust { grid-area: trust; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin: 17px 0 0; padding: 16px 0 0; border-top: 1px solid var(--pdp-line); list-style: none; }
 .pdp-trust li { min-width: 0; padding: 0 15px; border-left: 1px solid var(--pdp-line); }

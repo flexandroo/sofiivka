@@ -7,6 +7,10 @@ const PUBLICATION = Object.freeze({ published: "Опубліковано", draft
 const INVENTORY = Object.freeze({ in_stock: "В наявності", out_of_stock: "Немає", preorder: "Передзамовлення", discontinued: "Знято", unknown: "Невідомо" });
 const PRICE = Object.freeze({ known: "Вказана", on_request: "За запитом", unknown: "Не вказана" });
 const DOCUMENT_TYPES = Object.freeze({ manual: "Посібник", datasheet: "Технічний лист", certificate: "Сертифікат", instruction: "Інструкція", other: "Інше" });
+const ISSUES = Object.freeze({
+  "stock-no-price": "Є на складі без ціни", "priced-no-stock": "Є ціна, залишок невідомий", sellable: "Є ціна і наявність",
+  price: "Без ціни", stock: "Залишок невідомий", image: "Без фото", attributes: "Без параметрів фільтрації"
+});
 let referenceCache = null;
 
 export function resetProductsCache() {
@@ -25,7 +29,7 @@ export async function createProductsListView({ api, profile, navigate, search = 
     <section class="admin-products-page" data-products-page>
       <header class="admin-page-head admin-page-head--products">
         <div><p class="admin-kicker">КАНОНІЧНИЙ КАТАЛОГ</p><h1>Товари</h1><p><strong>${formatNumber(result.total)}</strong> записів за поточними умовами.</p></div>
-        <div class="admin-crm-head-actions"><a class="admin-button admin-button--secondary" href="${escape(priceImportHref(search))}" data-admin-link data-price-import-link>${icon("download")}Ціни: імпорт / експорт</a>
+        <div class="admin-crm-head-actions">${filters.issue ? "" : `<a class="admin-button admin-button--secondary" href="${escape(priceImportHref(search))}" data-admin-link data-price-import-link>${icon("download")}Ціни: імпорт / експорт</a>`}
         <button class="admin-button admin-button--primary" type="button" data-create-product ${canMutate ? "" : "disabled title=\"Недоступно для цієї ролі\""}>Новий товар${icon("arrow")}</button></div>
       </header>
       <form class="admin-products-filters" data-products-filters>
@@ -36,6 +40,7 @@ export async function createProductsListView({ api, profile, navigate, search = 
         <label class="admin-filter-wide"><span>Категорія</span><select name="category">${option("", "Усі категорії", filters.categoryId)}${references.categories.map(item => option(item.id, item.path, filters.categoryId)).join("")}</select></label>
         <label><span>Наявність</span><select name="inventory">${option("", "Будь-яка", filters.inventory)}${Object.entries(INVENTORY).map(([value, label]) => option(value, label, filters.inventory)).join("")}</select></label>
         <label><span>Ціна</span><select name="price">${option("", "Будь-яка", filters.price)}${Object.entries(PRICE).map(([value, label]) => option(value, label, filters.price)).join("")}</select></label>
+        <label><span>Якість на сайті</span><select name="issue">${option("", "Усі записи", filters.issue)}${Object.entries(ISSUES).map(([value, label]) => option(value, label, filters.issue)).join("")}</select></label>
         <label><span>Сортування</span><select name="sort">
           ${option("updated-desc", "Оновлені спочатку", filters.sort)}${option("updated-asc", "Давні спочатку", filters.sort)}
           ${option("title-asc", "Назва А–Я", filters.sort)}${option("title-desc", "Назва Я–А", filters.sort)}
@@ -44,6 +49,7 @@ export async function createProductsListView({ api, profile, navigate, search = 
         <div class="admin-filter-actions"><button class="admin-button admin-button--secondary" type="submit">Застосувати</button><a href="/admin/products" data-admin-link>Скинути</a></div>
       </form>
       <button class="admin-mobile-filter-button" type="button" data-mobile-filters>${icon("attributes")}Фільтри <span>${activeFilterCount(filters)}</span></button>
+      ${filters.issue ? `<p class="admin-issue-scope">На вітрині · ${escape(ISSUES[filters.issue])} <a data-admin-link href="/admin/products">Усі товари</a></p>` : ""}
       <div class="admin-selection-bar" data-selection-bar hidden>
         <strong><span data-selection-count>0</span> вибрано</strong>
         <select data-bulk-action ${canMutate ? "" : "disabled"} aria-label="Масова дія">
@@ -132,6 +138,7 @@ function parseFilters(search) {
   const params = new URLSearchParams(search);
   return Object.freeze({
     query: params.get("q")?.trim() || "", categoryId: params.get("category") || "",
+    issue: Object.hasOwn(ISSUES, params.get("issue")) ? params.get("issue") : "",
     brandId: params.get("brand") || "", publication: params.get("publication") || "",
     inventory: params.get("inventory") || "", price: params.get("price") || "",
     sort: params.get("sort") || "updated-desc", page: Math.max(1, Number(params.get("page")) || 1), pageSize: 50
@@ -178,7 +185,7 @@ function bindProductsList(container, context) {
   const filtersForm = container.querySelector("[data-products-filters]");
   const navigateWithForm = (page = 1) => {
     const data = new FormData(filtersForm); const params = new URLSearchParams();
-    for (const name of ["q", "category", "brand", "publication", "inventory", "price", "sort"]) {
+    for (const name of ["q", "category", "brand", "publication", "inventory", "price", "issue", "sort"]) {
       const value = String(data.get(name) || "").trim(); if (value && !(name === "sort" && value === "updated-desc")) params.set(name, value);
     }
     if (page > 1) params.set("page", String(page));
@@ -558,7 +565,7 @@ function textareaField(label, name, value, disabled, rows, help = "") { return `
 function selectField(label, name, value, options, disabled) { return `<label class="admin-field"><span>${escape(label)}</span><select name="${name}" ${disabled}>${options.map(([optionValue, optionLabel]) => option(optionValue, optionLabel, value)).join("")}</select></label>`; }
 function option(value, label, selected = "") { return `<option value="${escape(value)}" ${String(value) === String(selected ?? "") ? "selected" : ""}>${escape(label)}</option>`; }
 function nullable(value) { const result = String(value ?? "").trim(); return result === "" ? null : result; }
-function activeFilterCount(filters) { return [filters.query, filters.categoryId, filters.brandId, filters.publication, filters.inventory, filters.price].filter(Boolean).length; }
+function activeFilterCount(filters) { return [filters.query, filters.categoryId, filters.brandId, filters.publication, filters.inventory, filters.price, filters.issue].filter(Boolean).length; }
 function formatPrice(product) { if (product.priceStatus === "known" && product.amount != null) return `<strong>${new Intl.NumberFormat("uk-UA", { style: "currency", currency: product.currency, maximumFractionDigits: 2 }).format(product.amount)}</strong>${product.oldAmount ? `<small><s>${formatNumber(product.oldAmount)}</s></small>` : ""}`; return `<span class="admin-muted">${PRICE[product.priceStatus]}</span>`; }
 function formatNumber(value) { return new Intl.NumberFormat("uk-UA").format(Number(value)); }
 function formatDateTime(value) { const date = new Date(value); return value && !Number.isNaN(date.valueOf()) ? new Intl.DateTimeFormat("uk-UA", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(date) : "—"; }

@@ -404,10 +404,10 @@ function renderDashboard(data, salesHtml = "") {
       <section class="admin-panel" aria-labelledby="quality-title">
         <header class="admin-panel__head"><div><p class="admin-kicker">ПРІОРИТЕТИ</p><h2 id="quality-title">Якість каталогу</h2></div><a href="/admin/products" data-admin-link>Усі товари${icon("arrow")}</a></header>
         <div class="admin-data-list">
-          ${qualityRow("Ціни", "Без підтвердженої ціни", data.noPrice, data.visible, "Високий вплив")}
-          ${qualityRow("Наявність", "Невідомий складський статус", data.unknownInventory, data.visible, "Потрібне джерело")}
-          ${qualityRow("Фото", "Немає зображення", data.missingImages, data.visible, "Додати фото")}
-          ${qualityRow("Фільтри", "Без характеристик для фільтрів", data.missingFilters, data.visible, "Заповнити параметри")}
+          ${qualityRow("Ціни", "Без підтвердженої ціни", data.noPrice, data.visible, "Високий вплив", "price")}
+          ${qualityRow("Наявність", "Невідомий складський статус", data.unknownInventory, data.visible, "Потрібне джерело", "stock")}
+          ${qualityRow("Фото", "Немає зображення", data.missingImages, data.visible, "Додати фото", "image")}
+          ${qualityRow("Фільтри", "Без характеристик для фільтрів", data.missingFilters, data.visible, "Заповнити параметри", "attributes")}
           ${qualityRow("Категорії", "Перевірка відповідності", data.categoryReviews, data.products, data.categoryReviews === null ? "Обмежено роллю" : "Ручна перевірка")}
         </div>
       </section>
@@ -590,10 +590,13 @@ function metric(label, value, note, tone = "") {
   return `<div class="admin-metric${tone ? ` admin-metric--${tone}` : ""}"><dt>${label}</dt><dd>${shown}</dd><small>${escapeHtml(note)}</small></div>`;
 }
 
-function qualityRow(area, label, value, total, status) {
+function qualityRow(area, label, value, total, status, issue = "") {
   const unavailable = value === null || value === undefined;
   const ratio = unavailable || !total ? 0 : Math.min(100, Math.round((value / total) * 100));
-  return `<div class="admin-data-row"><span class="admin-data-row__area">${escapeHtml(area)}</span><div><strong>${escapeHtml(label)}</strong><span class="admin-progress" aria-label="${unavailable ? "Дані недоступні" : `${ratio}% товарів`}"><i style="--progress:${ratio}%"></i></span></div><b>${unavailable ? "—" : number(value)}</b><small>${escapeHtml(status)}</small></div>`;
+  const action = issue && !unavailable && value > 0
+    ? `<a href="/admin/products?issue=${issue}" data-admin-link aria-label="Переглянути товари · ${escapeHtml(label)}">Переглянути →</a>`
+    : escapeHtml(status);
+  return `<div class="admin-data-row"><span class="admin-data-row__area">${escapeHtml(area)}</span><div><strong>${escapeHtml(label)}</strong><span class="admin-progress" aria-label="${unavailable ? "Дані недоступні" : `${ratio}% товарів`}"><i style="--progress:${ratio}%"></i></span></div><b>${unavailable ? "—" : number(value)}</b><small>${action}</small></div>`;
 }
 
 function initials(name) {

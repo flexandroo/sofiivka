@@ -116,41 +116,25 @@
         <section class="storefront-showcase" aria-roledescription="карусель" aria-label="Головні пропозиції" data-slider data-slider-autoplay="true">
           <div class="storefront-showcase__viewport">
             <div class="storefront-showcase__track" data-slider-track>
-              <article class="storefront-slide storefront-slide--pumps is-active" data-slide aria-label="Слайд 1 з 3">
-                <a class="storefront-slide__link" href="/search?q=Termojet%20насос" aria-label="Переглянути насоси Termojet">
-                  <img class="storefront-slide__image" src="assets/images/home-hero-termojet-pumps-v1.webp" width="1536" height="1024" alt="Циркуляційні насоси Termojet для систем опалення" fetchpriority="high">
+              <article class="storefront-slide storefront-slide--pumps is-active" data-slide data-brand-label="Termojet" aria-label="Слайд 1 з 2">
+                <a class="storefront-slide__link" href="/catalog/heating/system-circulation?brand=termojet">
+                  <img class="storefront-slide__image" src="assets/images/home-hero-termojet-pumps-v1.webp" width="1536" height="1024" alt="Насоси Termojet для опалення" fetchpriority="high">
                   <div class="storefront-slide__content">
                     <img class="storefront-slide__brand storefront-slide__brand--original" src="assets/brands/termojet.png" width="180" height="72" alt="Termojet">
-                    <p class="storefront-slide__technical">Насосне обладнання<br>для систем опалення</p>
-                    <h2>Насоси для стабільної роботи системи</h2>
-                    <p class="storefront-slide__lead">Підбір Termojet за напором, витратою та умовами експлуатації.</p>
-                    <span class="button button--primary">Переглянути Termojet <span class="arrow-mark" aria-hidden="true"></span></span>
+                    <h2>Циркуляційні насоси</h2>
+                    <p class="storefront-slide__lead">Підберіть насос за напором, витратою та монтажною довжиною.</p>
+                    <span class="button button--primary">Обрати насос <span class="arrow-mark" aria-hidden="true"></span></span>
                   </div>
                 </a>
               </article>
-
-              <article class="storefront-slide storefront-slide--water" data-slide aria-label="Слайд 2 з 3" aria-hidden="true" inert>
-                <a class="storefront-slide__link" href="/search?q=Ecosoft" aria-label="Переглянути системи очищення води Ecosoft" tabindex="-1" data-slider-tabindex="">
-                  <img class="storefront-slide__image" src="assets/images/home-hero-ecosoft-water-v1.webp" width="1536" height="1024" alt="Системи очищення води Ecosoft для дому та бізнесу" loading="lazy">
+              <article class="storefront-slide storefront-slide--water" data-slide data-brand-label="Ecosoft" aria-label="Слайд 2 з 2" aria-hidden="true" inert>
+                <a class="storefront-slide__link" href="/catalog/water-treatment/drinking-water/reverse-osmosis" tabindex="-1" data-slider-tabindex="">
+                  <img class="storefront-slide__image" src="assets/images/home-hero-ecosoft-water-v1.webp" width="1536" height="1024" alt="Системи зворотного осмосу Ecosoft" loading="lazy">
                   <div class="storefront-slide__content">
                     <img class="storefront-slide__brand storefront-slide__brand--original" src="assets/brands/ecosoft.png" width="180" height="72" alt="Ecosoft">
-                    <p class="storefront-slide__technical">Очищення води<br>для дому та бізнесу</p>
-                    <h2>Чиста вода для щоденного використання</h2>
-                    <p class="storefront-slide__lead">Зворотний осмос і професійні системи — з підбором під якість води.</p>
-                    <span class="button button--primary">Переглянути Ecosoft <span class="arrow-mark" aria-hidden="true"></span></span>
-                  </div>
-                </a>
-              </article>
-
-              <article class="storefront-slide storefront-slide--automation" data-slide aria-label="Слайд 3 з 3" aria-hidden="true" inert>
-                <a class="storefront-slide__link" href="/search?q=Termojet%20автоматика" aria-label="Переглянути автоматику Termojet" tabindex="-1" data-slider-tabindex="">
-                  <img class="storefront-slide__image" src="assets/images/home-hero-termojet-automation-v1.webp" width="1536" height="1024" alt="Автоматика Termojet для керування домашніми інженерними системами" loading="lazy">
-                  <div class="storefront-slide__content">
-                    <img class="storefront-slide__brand storefront-slide__brand--original" src="assets/brands/termojet.png" width="180" height="72" alt="Termojet">
-                    <p class="storefront-slide__technical">Керування опаленням<br>в одній системі</p>
-                    <h2>Автоматика, що керує комфортом</h2>
-                    <p class="storefront-slide__lead">Контролери та модулі для точного керування системою будинку.</p>
-                    <span class="button button--primary">Переглянути автоматику <span class="arrow-mark" aria-hidden="true"></span></span>
+                    <h2>Питна вода для дому</h2>
+                    <p class="storefront-slide__lead">Порівняйте ціни й комплектацію систем зворотного осмосу.</p>
+                    <span class="button button--primary">Обрати фільтр <span class="arrow-mark" aria-hidden="true"></span></span>
                   </div>
                 </a>
               </article>
@@ -158,12 +142,9 @@
           </div>
 
           <div class="storefront-showcase__footer">
-            <div class="storefront-showcase__dots" role="tablist" aria-label="Вибір слайда">
-              <button class="is-active" type="button" data-slide-dot="0" role="tab" aria-selected="true" aria-label="Показати слайд 1"></button>
-              <button type="button" data-slide-dot="1" role="tab" aria-selected="false" aria-label="Показати слайд 2"></button>
-              <button type="button" data-slide-dot="2" role="tab" aria-selected="false" aria-label="Показати слайд 3"></button>
-            </div>
+            <select class="storefront-showcase__picker" data-slide-picker aria-label="Вибрати бренд і слайд"></select>
             <div class="storefront-showcase__arrows">
+              <button type="button" data-slide-pause aria-label="Призупинити автопоказ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/><path d="m8 5 10 7-10 7Z"/></svg></button>
               <button type="button" data-slide-prev aria-label="Попередній слайд"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
               <button type="button" data-slide-next aria-label="Наступний слайд"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
             </div>

@@ -359,8 +359,11 @@ export function applyToShell(shell, page) {
 // Only the public read RPCs and the static frame used by this renderer are safe
 // to repeat. Bound the second attempt and keep explicit 4xx and 5xx responses intact.
 async function readPageResource(label, read) {
+  // Public listing queries have an 8 s database deadline. A cold query can take
+  // longer than the old 4 s client timeout. Avoid racing it with another scan.
+  const timeout = label === "get_catalog_products" ? 8500 : REQUEST_TIMEOUT_MS;
   try {
-    return await read(AbortSignal.timeout(REQUEST_TIMEOUT_MS));
+    return await read(AbortSignal.timeout(timeout));
   } catch (error) {
     if (error?.name !== "TimeoutError" && !(error instanceof TypeError && error.cause?.code)) throw error;
     try {
@@ -548,6 +551,11 @@ async function loadShell(path, requestOrigin, fetchImpl, now) {
 const single = value => Array.isArray(value) ? value.join("/") : String(value ?? "");
 const SHELL_BY_KIND = { product: "/product", catalog: "/catalog", brand: "/brand", post: "/post" };
 
+function requestedBrandIds(search) {
+  return [...new Set(new URLSearchParams(search).getAll("brand").flatMap(value => value.split(","))
+    .filter(value => /^[a-z0-9_-]{1,80}$/i.test(value)))].slice(0, 48);
+}
+
 function safeDecode(value) {
   try { return decodeURIComponent(value); } catch { return value; }
 }
@@ -620,12 +628,15 @@ export async function resolvePage({ kind, slug, id, path, postKind, legacyPath =
     if (legacyPath || normalized !== segments.join("/")) return { redirect: `${taxonomy.pathOf(category)}${search}` };
     const visible = await visibleCatalog(rpc, bootstrap, allowedIds, allowedBrands, allowedScopes);
     if (visible) {
-      const matching = productsInCategory(visible.products, bootstrap.categories, category.id);
+      const brands = requestedBrandIds(search);
+      const matching = productsInCategory(visible.products, bootstrap.categories, category.id)
+        .filter(item => !brands.length || brands.includes(item.brandId));
       const products = matching.slice(0, LISTING_SIZE);
       const minimumPricing = matching.map(product => product.pricing).filter(pricing => Number(pricing?.amount) > 0).sort((left, right) => left.amount - right.amount)[0];
       return { page: renderCategory({ category, products, minimumPricing, total: matching.length, bootstrap: visible.bootstrap, origin, filtered }) };
     }
-    const scope = { scope_category: category.id };
+    const brands = requestedBrandIds(search);
+    const scope = { scope_category: category.id, ...(brands.length ? { brand_ids: brands } : {}) };
     const needsMinimum = !filtered && (categoryEditorial.landings[category.id] || (category.seo?.title || category.metaTitle || "").includes("{min}"));
     const [listing, lowest] = await Promise.all([
       rpc("get_catalog_products", { ...scope, page_size: LISTING_SIZE }),

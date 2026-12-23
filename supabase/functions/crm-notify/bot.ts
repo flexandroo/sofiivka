@@ -1,7 +1,7 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import {
   actionKeyboard, clip, type CrmSummary, type EntityType, entityUrl, html,
-  LEAD_STATUS, ORDER_STATUS, renderCard, subjectText
+  LEAD_STATUS, ORDER_STATUS, renderCard, subjectText, waitLabel
 } from "./render.ts";
 
 const DEFAULT_ADMIN_BASE_URL = "https://sofievka.vercel.app";
@@ -301,7 +301,8 @@ async function sendQueue(service: any, token: string, telegramUserId: string, sc
     const type = row.entityType === "order" ? "🛒" : "📨";
     const path = row.entityType === "order" ? "orders" : "leads";
     const status = row.entityType === "order" ? ORDER_STATUS[row.status] : LEAD_STATUS[row.status];
-    return `${index + 1}. ${type} <a href="${html(`${baseUrl()}/admin/${path}/${row.number}`)}">№${html(row.number)}</a> · ${html(row.contactName)} · ${html(status || row.status)}`;
+    const owner = row.assignedName ? html(clip(row.assignedName, 50)) : "Без менеджера · " + waitLabel(row.createdAt);
+    return `${index + 1}. ${type} <a href="${html(`${baseUrl()}/admin/${path}/${row.number}`)}">№${html(row.number)}</a> · ${html(clip(row.contactName, 60))} · ${html(status || row.status)} · ${owner}`;
   });
   const title = scope === "mine" ? "Мої активні" : scope === "new" ? "Нові задачі"
     : entityFilter === "order" ? "Активні замовлення" : "Активні заявки";

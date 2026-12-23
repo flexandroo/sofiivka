@@ -102,4 +102,15 @@ assert.match(shell, /data-lead-form="contact"/);
 assert.match(home, /crm\.submitLead/);
 assert.match(build, /crm-client\.js/);
 
+// Basket and spreadsheet imports preserve spaced SKUs and units without submitting a lead.
+const parseSpec = new Function("return ({" + client.slice(client.indexOf("parseSpecLines(text)"), client.indexOf("\n  });", client.indexOf("parseSpecLines(text)"))) + "}).parseSpecLines")();
+assert.deepEqual(parseSpec("UPS 25-60 180\t4\tшт. · Насос\nPIPE-A\t28\tм · Труба"), [
+  { code: "UPS 25-60 180", quantity: 4, note: "шт. · Насос" },
+  { code: "PIPE-A", quantity: 28, note: "м · Труба" }
+]);
+assert.equal(parseSpec("MO650MECOSTD 3")[0].quantity, 3);
+assert.match(shell, /partnership\?from=cart#specification/);
+assert.match(shell, /prepareCartSpecification\(form\)/);
+assert.match(shell, /intent=match#contact-form/);
+
 console.log(JSON.stringify({ status: "ok", checks: "crm-static" }));

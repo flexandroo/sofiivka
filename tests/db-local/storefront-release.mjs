@@ -54,6 +54,14 @@ export async function run(db) {
   assert.equal(health.published, 2);
   assert.equal(health.visible, 1);
   assert.equal(health.missingImages, 1);
+  const issues = key => value("public.admin_storefront_issues($1)", [key]);
+  assert.equal((await issues("image")).total, health.missingImages);
+  assert.equal((await issues("attributes")).total, health.missingFilters);
+  assert.equal((await issues("sellable")).products[0].legacyId, "release-ecosoft");
+  assert.equal((await issues("stock-no-price")).total, 0);
+  assert.equal((await issues("price")).total, health.noPrice);
+  assert.equal((await issues("stock")).total, health.unknownInventory);
+  await assert.rejects(issues("unknown"), /Unknown quality filter/);
   const list = group => value("public.admin_crm_filtered_orders(null, $1)", [group]);
   assert.equal((await list("today")).total, 1);
   assert.equal((await value("public.admin_crm_export_filtered_orders(null, 'today')")).rows.length, 1);

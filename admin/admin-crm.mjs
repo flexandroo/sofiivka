@@ -45,7 +45,7 @@ export async function createOrdersListView({ api, search = location.search, sign
       <td class="admin-crm-num">${number(order.itemsCount)}</td>
       <td class="admin-crm-num">${orderTotal(order)}</td>
       <td>${statusBadge(ORDER_STATUS, order.status)}</td>
-      <td>${order.assignedTo ? escape(order.assignedTo) : `<span class="admin-muted">—</span>`}</td>
+      <td>${assigneeLabel(order)}</td>
     </tr>`).join("");
   const html = `
     <section class="admin-crm-page">
@@ -865,7 +865,7 @@ export async function createLeadsListView({ api, search = location.search, signa
       <td><strong>${escape(lead.contactName)}</strong><small>${phoneLink(lead.contactPhone)}${lead.company ? ` · ${escape(lead.company)}` : ""}</small></td>
       <td class="admin-crm-preview">${escape(lead.preview || "—")}</td>
       <td>${statusBadge(LEAD_STATUS, lead.status)}</td>
-      <td>${lead.assignedTo ? escape(lead.assignedTo) : `<span class="admin-muted">—</span>`}</td>
+      <td>${assigneeLabel(lead)}</td>
     </tr>`).join("");
   const html = `
     <section class="admin-crm-page">
@@ -1135,6 +1135,20 @@ function notFound(title, href, label) {
 // The customer registered on the storefront (customer_profiles linked to this CRM card).
 function accountBadge() {
   return `<span class="admin-status admin-status--info" title="Клієнт зареєстрований на сайті й бачить свої замовлення в особистому кабінеті">Кабінет</span>`;
+}
+
+function waitLabel(createdAt) {
+  const minutes = Math.floor((Date.now() - Date.parse(createdAt)) / 60000);
+  if (!Number.isFinite(minutes) || minutes < 1) return "Щойно";
+  if (minutes < 60) return minutes + " хв";
+  if (minutes < 1440) return Math.floor(minutes / 60) + " год " + (minutes % 60) + " хв";
+  return Math.floor(minutes / 1440) + " дн " + Math.floor(minutes % 1440 / 60) + " год";
+}
+
+function assigneeLabel(row) {
+  if (row.assignedTo) return escape(row.assignedTo);
+  if (["completed", "cancelled", "done", "spam"].includes(row.status)) return '<span class="admin-muted">—</span>';
+  return `Без менеджера<small>Очікує · ${waitLabel(row.createdAt)}</small>`;
 }
 
 function statusBadge(map, value) {

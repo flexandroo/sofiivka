@@ -40,10 +40,10 @@ export function entityUrl(summary: CrmSummary, base: string) {
   return `${base}/admin/${summary.entityType === "order" ? "orders" : "leads"}/${summary.number}`;
 }
 
-function orderItems(summary: CrmSummary) {
+function orderItems(summary: CrmSummary, limit: number) {
   const items = Array.isArray(summary.items) ? summary.items : [];
   if (!items.length) return "";
-  const visible = items.slice(0, 12).map((item, index) => {
+  const visible = items.slice(0, limit).map((item, index) => {
     const code = clip(item.sku, 60);
     const quantity = Number(item.quantity || 0);
     const quantityLabel = `${quantity}${item.saleUnit === "m" ? " м" : ""}`;
@@ -55,10 +55,10 @@ function orderItems(summary: CrmSummary) {
   return `<b>Товари</b>\n${visible.join("\n")}`;
 }
 
-function specification(summary: CrmSummary) {
+function specification(summary: CrmSummary, limit: number) {
   const items = Array.isArray(summary.specLines) ? summary.specLines : [];
   if (!items.length) return "";
-  const visible = items.slice(0, 12).map((item, index) => {
+  const visible = items.slice(0, limit).map((item, index) => {
     const quantity = item.quantity ? ` · ${html(item.quantity)}` : "";
     const note = item.note ? ` · ${html(clip(item.note, 100))}` : "";
     return `${index + 1}. <b>${html(clip(item.code, 100))}</b>${quantity}${note}`;
@@ -67,9 +67,27 @@ function specification(summary: CrmSummary) {
   return `<b>Специфікація</b>\n${visible.join("\n")}`;
 }
 
+export function waitLabel(createdAt: string) {
+  const minutes = Math.floor((Date.now() - Date.parse(createdAt)) / 60000);
+  if (!Number.isFinite(minutes) || minutes < 1) return "Щойно";
+  if (minutes < 60) return minutes + " хв";
+  if (minutes < 1440) return Math.floor(minutes / 60) + " год " + (minutes % 60) + " хв";
+  return Math.floor(minutes / 1440) + " дн " + Math.floor(minutes % 1440 / 60) + " год";
+}
+
+// Keep the totals, payment, assignment and action link even for long lists.
+// Count the visible text after HTML parsing and shorten only at whole line boundaries.
 export function renderCard(summary: CrmSummary, base: string) {
+  for (const count of [12, 10, 8, 6, 4, 2, 1]) {
+    const text = renderLines(summary, base, count);
+    if (text.replace(/<[^>]*>/g, "").replace(/&(amp|lt|gt|quot);/g, "_").length <= 4000) return text;
+  }
+  return renderLines({ ...summary, customerComment: "", message: clip(summary.message, 180) }, base, 1);
+}
+
+function renderLines(summary: CrmSummary, base: string, limit: number) {
   const status = summary.entityType === "order" ? ORDER_STATUS[summary.status] : LEAD_STATUS[summary.status];
-  const assigned = summary.assignedName ? `👤 Відповідальний: <b>${html(summary.assignedName)}</b>` : "👤 Відповідальний: не призначено";
+  const assigned = summary.assignedName ? `👤 Відповідальний: <b>${html(clip(summary.assignedName, 160))}</b>` : "👤 Відповідальний: не призначено";
   if (summary.entityType === "order") {
     const total = Math.max(0, Number(summary.itemsTotal || 0) - Number(summary.discountAmount || 0));
     const delivery = summary.deliveryMethod === "pickup"
@@ -77,10 +95,10 @@ export function renderCard(summary: CrmSummary, base: string) {
       : `Перевізник${[summary.deliveryCity, summary.deliveryPoint].filter(Boolean).length ? ` — ${html([summary.deliveryCity, summary.deliveryPoint].filter(Boolean).join(", "))}` : ""}`;
     return [
       `<b>🛒 Замовлення №${html(summary.number)}</b>`, `Статус: <b>${html(status || summary.status)}</b>`, assigned, "",
-      `${html(summary.contactName)}, ${html(summary.contactPhone)}${summary.contactEmail ? `, ${html(summary.contactEmail)}` : ""}`,
+      `${html(clip(summary.contactName, 160))}, ${html(summary.contactPhone)}${summary.contactEmail ? `, ${html(summary.contactEmail)}` : ""}`,
       `Доставка: ${delivery}`, `Оплата: ${html(PAYMENT[summary.paymentMethod || "after_confirmation"] || summary.paymentMethod)}`,
       summary.customerComment ? `Коментар клієнта: ${html(clip(summary.customerComment, 500))}` : "",
-      "", orderItems(summary), "",
+      "", orderItems(summary, limit), "",
       `Товарів: ${html(summary.itemsCount || 0)} · Разом: <b>${html(total ? money(total) : "ціна за запитом")}</b>${summary.hasUnpricedItems && total ? " + позиції за запитом" : ""}`,
       `<a href="${html(entityUrl(summary, base))}">Відкрити в адмінці</a>`
     ].filter((line, index, lines) => line !== "" || (index > 0 && lines[index - 1] !== "")).join("\n").trim();
@@ -88,11 +106,11 @@ export function renderCard(summary: CrmSummary, base: string) {
   return [
     `<b>📨 Заявка №${html(summary.number)}</b> · ${html(LEAD_TYPE[summary.type || ""] || summary.type)}`,
     `Статус: <b>${html(status || summary.status)}</b>`, assigned, "",
-    `${html(summary.contactName)}, ${html(summary.contactPhone)}${summary.contactEmail ? `, ${html(summary.contactEmail)}` : ""}`,
-    summary.company ? `Компанія: ${html(summary.company)}` : "",
+    `${html(clip(summary.contactName, 160))}, ${html(summary.contactPhone)}${summary.contactEmail ? `, ${html(summary.contactEmail)}` : ""}`,
+    summary.company ? `Компанія: ${html(clip(summary.company, 200))}` : "",
     summary.subject ? `Тема: ${html(clip(summary.subject, 240))}` : "",
     summary.message ? `Повідомлення: ${html(clip(summary.message, 900))}` : "",
-    specification(summary), `<a href="${html(entityUrl(summary, base))}">Відкрити в адмінці</a>`
+    specification(summary, limit), `<a href="${html(entityUrl(summary, base))}">Відкрити в адмінці</a>`
   ].filter(Boolean).join("\n");
 }
 

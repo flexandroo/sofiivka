@@ -307,7 +307,7 @@
 }
 
 .storefront-slide--water .storefront-slide__image {
-  object-position: 61% center;
+  object-position: 18% center;
 }
 
 .storefront-slide--automation .storefront-slide__image {
@@ -395,57 +395,71 @@
   pointer-events: none;
 }
 
-.storefront-showcase__dots {
-  display: flex;
-  align-items: center;
-  gap: 5px;
+.storefront-showcase__track { touch-action: pan-y pinch-zoom; }
+.storefront-slide__wordmark {
+  font-size: 29px;
+  font-weight: 800;
+  letter-spacing: -.04em;
+}
+.storefront-slide--product {
+  color: var(--graphite);
+  background: #f6f5f2;
+}
+.storefront-slide--product::after { display: none; }
+.storefront-slide--product .storefront-slide__image {
+  inset: 9% 3% auto auto;
+  width: 44%;
+  height: 74%;
+  object-fit: contain;
+  mix-blend-mode: multiply;
+}
+.storefront-slide--product .storefront-slide__content {
+  width: 56%;
+  padding-right: 0;
+}
+.storefront-slide--product h2 {
+  margin-top: auto;
+  text-wrap: balance;
+  font-size: clamp(25px, 2.85vw, 42px);
+  overflow-wrap: anywhere;
+}
+.storefront-slide--product .storefront-slide__lead {
+  color: #4c4945;
+  text-wrap: pretty;
+}
+.storefront-slide--product .button { margin-top: 24px; }
+.storefront-slide--product .storefront-slide__technical {
+  position: static;
+  margin-top: 10px;
+}
+.storefront-showcase__picker {
+  min-width: 0;
+  max-width: 223px;
+  height: 40px;
+  padding: 0 10px;
+  border: 1px solid rgba(255,255,255,.48);
+  border-radius: var(--radius-button);
+  background: rgba(25,25,25,.74);
+  color: #fff;
+  font: 700 13px Manrope, sans-serif;
+  cursor: pointer;
   pointer-events: auto;
 }
-
-.storefront-showcase__dots button {
-  position: relative;
-  width: 38px;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
+.storefront-showcase__picker option { background: var(--graphite); color: white; }
+.storefront-showcase.is-product .storefront-showcase__picker,
+.storefront-showcase.is-product .storefront-showcase__arrows button {
+  background: #fff;
+  color: var(--graphite);
+  border-color: var(--home-border);
 }
-
-.storefront-showcase__dots button::before,
-.storefront-showcase__dots button::after {
-  content: "";
-  position: absolute;
-  top: 50%;
-  right: 0;
-  left: 0;
-  height: 3px;
-  transform: translateY(-50%);
+.storefront-showcase__footer :focus-visible {
+  outline: 3px solid var(--yellow);
+  outline-offset: 2px;
 }
-
-.storefront-showcase__dots button::before {
-  background: rgba(255, 255, 255, .34);
-}
-
-.storefront-showcase__dots button::after {
-  background: var(--yellow);
-  transform: translateY(-50%) scaleX(0);
-  transform-origin: left;
-}
-
-.storefront-showcase__dots button.is-active::after {
-  animation: storefront-slide-progress 7s linear forwards;
-}
-
-.storefront-showcase.is-paused .storefront-showcase__dots button.is-active::after {
-  animation-play-state: paused;
-}
-
-@keyframes storefront-slide-progress {
-  to {
-    transform: translateY(-50%) scaleX(1);
-  }
-}
+.storefront-showcase:not(.is-paused) [data-slide-pause] path:last-child,
+.storefront-showcase.is-paused [data-slide-pause] path:first-child { display: none; }
+[data-slide-pause] path:first-child { stroke-width: 3; }
+[data-slide-pause] path:last-child { fill: currentColor; }
 
 .storefront-showcase__arrows,
 .home-products__arrows {
@@ -1359,14 +1373,28 @@
     gap: 12px;
   }
 
-  .storefront-showcase__dots {
-    gap: 3px;
+  .storefront-showcase__picker {
+    flex: 1;
+    font-size: 12px;
+    padding-inline: 6px;
   }
 
-  .storefront-showcase__dots button {
-    width: 28px;
-    height: var(--tap-target);
+  .storefront-slide--product .storefront-slide__content {
+    width: 100%;
+    padding: 22px var(--gutter) 68px;
   }
+  .storefront-slide--product .storefront-slide__image {
+    inset: 4% 3% auto auto;
+    width: 47%;
+    height: 34%;
+  }
+  .storefront-slide--product h2 {
+    max-width: 100%;
+    font-size: clamp(24px, 6.6vw, 30px);
+    line-height: 1.06;
+  }
+  .storefront-slide--product .storefront-slide__lead { margin-top: 8px; max-width: 360px; }
+  .storefront-slide--product .button { margin-top: 14px; }
 
   .storefront-showcase__arrows button {
     width: 40px;
@@ -1615,10 +1643,6 @@
     transition: none;
   }
 
-  .storefront-showcase__dots button.is-active::after {
-    animation: none;
-    transform: translateY(-50%) scaleX(1);
-  }
 
   .home-page .home-brands .brand-wall__track {
     width: auto;
