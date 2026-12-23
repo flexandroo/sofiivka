@@ -1321,13 +1321,16 @@ ul {
 }
 
 /* «Наявність уточнюйте» (pending) is green like «В наявності»: the item can be ordered and the manager confirms it. */
-.product-card__status--available,
-.product-card__status--pending {
+.product-card__status--available {
   color: var(--success);
 }
 
+.product-card__status--pending {
+  color: var(--info);
+}
+
 .product-card__status--unavailable {
-  color: #767168;
+  color: var(--danger);
 }
 
 .product-card__identity {

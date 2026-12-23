@@ -179,9 +179,10 @@ export function createAdminApi(config, getAccessToken, { fetchImplementation = g
     page_number: Math.max(1, Number(filters.page) || 1),
     page_size: Math.min(100, Math.max(1, Number(filters.pageSize) || 50))
   });
+  const isOverviewFilter = status => ["working", "today", "completed30"].includes(status);
   const crm = Object.freeze({
     overview: () => rpc("admin_crm_overview"),
-    listOrders: (filters = {}, { signal } = {}) => rpc("admin_crm_list_orders", {
+    listOrders: (filters = {}, { signal } = {}) => rpc(isOverviewFilter(filters.status) ? "admin_crm_filtered_orders" : "admin_crm_list_orders", {
       query_text: filters.query || null, filter_status: filters.status || null, ...crmPage(filters)
     }, signal),
     getOrder: (number, { signal } = {}) => rpc("admin_crm_get_order", { order_number: Number(number) }, signal),
@@ -216,7 +217,7 @@ export function createAdminApi(config, getAccessToken, { fetchImplementation = g
     searchProducts: (query, { signal } = {}) => rpc("admin_crm_search_products", {
       query_text: String(query || "").trim(), max_rows: 12
     }, signal),
-    exportOrders: (filters = {}, page = 1) => rpc("admin_crm_export_orders", {
+    exportOrders: (filters = {}, page = 1) => rpc(isOverviewFilter(filters.status) ? "admin_crm_export_filtered_orders" : "admin_crm_export_orders", {
       query_text: filters.query || null, filter_status: filters.status || null,
       page_number: Math.max(1, Number(page) || 1), page_size: CRM_EXPORT_PAGE_SIZE
     }),

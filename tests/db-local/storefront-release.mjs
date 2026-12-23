@@ -54,6 +54,21 @@ export async function run(db) {
   assert.equal(health.published, 2);
   assert.equal(health.visible, 1);
   assert.equal(health.missingImages, 1);
+  const list = group => value("public.admin_crm_filtered_orders(null, $1)", [group]);
+  assert.equal((await list("today")).total, 1);
+  assert.equal((await value("public.admin_crm_export_filtered_orders(null, 'today')")).rows.length, 1);
+  assert.equal((await list("working")).total, 0);
+  assert.equal((await value("public.admin_notifications_status()")).telegramGroups, 0);
+  await db.exec("reset role");
+  for (const status of ["confirmed", "processing", "shipped", "completed"]) {
+    await db.query("update public.crm_orders set status=$1 where number=$2", [status,placed.number]);
+    assert.equal((await list("working")).total, status === "completed" ? 0 : 1);
+    assert.equal((await value("public.admin_crm_export_filtered_orders(null,'working')")).total, (await list("working")).total);
+  }
+  assert.equal((await list("completed30")).total, 1);
+  await db.exec("update public.crm_orders set created_at=now()-interval '31 days'");
+  assert.equal((await list("completed30")).total, 0);
+  assert.equal((await list("today")).total, 0);
   await db.exec("reset role");
   assert.equal(await value("(select payment_method from public.crm_orders where number=$1)",[placed.number]),"cash_on_pickup");
   await db.exec("update public.products set inventory_status='out_of_stock' where legacy_id='release-ecosoft'");

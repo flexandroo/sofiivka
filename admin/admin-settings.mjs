@@ -379,6 +379,11 @@ function bindNotificationStatus(container, { api, canEdit }) {
   let timer = null;
   const render = status => {
     const log = status.log || [];
+    const routes = [];
+    if (status.telegramGroups) routes.push(`Групи Telegram з гілками замовлень і заявок · ${Number(status.telegramGroups)}`);
+    if (status.manualChats) routes.push(`Додані чати · ${Number(status.manualChats)}`);
+    if (!routes.length && status.telegramOwners) routes.push("Telegram · особистий чат прив’язаного власника");
+    if (status.emailCount) routes.push(`Адреси email · ${Number(status.emailCount)}`);
     const missing = [
       status.pgNet ? "" : "розширення pg_net",
       status.functionUrlSet ? "" : "адреса функції crm-notify",
@@ -388,7 +393,9 @@ function bindNotificationStatus(container, { api, canEdit }) {
     box.insertAdjacentHTML("beforeend", `
       <div class="admin-notify-status__head">
         <p>${status.configured
-          ? `<span class="admin-status admin-status--success">${icon("check")} Підключено</span> Нові замовлення й заявки надходять у Telegram та email. Telegram-картки оновлюються після зміни відповідального, статусу або коментаря; email надсилається лише для нових записів.`
+          ? routes.length
+            ? `<span class="admin-status admin-status--success">${icon("check")} Налаштовано</span> ${routes.join(" · ")}. Результат доставки перевіряйте в журналі нижче.`
+            : `<span class="admin-status admin-status--warning">${icon("warning")} Немає отримувачів</span> Прив’яжіть Telegram у профілі або додайте адресу email.`
           : `<span class="admin-status admin-status--warning">${icon("warning")} Не підключено</span> Отримувачі зберігаються, але відправки немає. Бракує: ${escape(missing.join(", "))}. Інструкція: docs/notifications-setup.md.`}</p>
         <button class="admin-button admin-button--secondary" type="button" data-notify-test ${status.configured ? "" : "disabled"}>Надіслати тестове повідомлення</button>
       </div>

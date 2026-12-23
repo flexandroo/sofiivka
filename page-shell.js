@@ -510,7 +510,9 @@
         ${combobox("branch","deliveryPoint","Відділення або поштомат Нової пошти",'data-np-branch maxlength="240" placeholder="Номер або вулиця"')}
         <p class="np-hint field--full" data-np-hint hidden></p>
       </div>${pickupStores.length?`<div class="form-grid" data-pickup-fields style="margin-top:18px" hidden>
-        <label class="field field--full"><span>Магазин самовивозу</span><select name="pickupStore">${pickupStores.map(store=>`<option value="${escapeHtml(store.city||store.title)}">${escapeHtml(`${store.city||store.title} — ${store.address}`)}</option>`).join("")}</select></label>
+        ${pickupStores.length===1
+          ? `<div class="field field--full"><span>Адреса самовивозу</span><strong>${escapeHtml(pickupStores[0].address)}</strong><input type="hidden" name="pickupStore" value="${escapeHtml(pickupStores[0].address)}"></div>`
+          : `<label class="field field--full"><span>Магазин самовивозу</span><select name="pickupStore">${pickupStores.map(store=>`<option value="${escapeHtml(store.address)}">${escapeHtml(store.address)}</option>`).join("")}</select></label>`}
       </div>`:""}</section>
       <section class="form-section"><h2>3. Оплата</h2><div class="choice-list">
         <label class="choice"><input type="radio" name="payment" value="after_confirmation" checked><span><strong>${escapeHtml(checkoutSettings.paymentTitle)}</strong><small>${escapeHtml(checkoutSettings.paymentDescription)}</small></span></label>

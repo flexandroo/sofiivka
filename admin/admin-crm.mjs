@@ -56,7 +56,7 @@ export async function createOrdersListView({ api, search = location.search, sign
         </div>`)}
       ${filterBar(filters, {
         placeholder: "№, ім’я, телефон або email",
-        selects: [{ name: "status", label: "Статус", all: "Усі статуси", options: ORDER_STATUS }]
+        selects: [{ name: "status", label: "Статус або період", all: "Усі замовлення", options: { working: { label: "В роботі" }, today: { label: "Сьогодні" }, completed30: { label: "Виконані за 30 днів" }, ...ORDER_STATUS } }]
       })}
       ${result.orders.length ? table(["Замовлення", "Клієнт", "Отримання", "К-сть", "Сума", "Статус", "Відповідальний"], rows, "admin-crm-table--orders")
         : emptyState("Замовлень не знайдено", filters.query || filters.status ? "Змініть пошук або фільтр." : "Нові замовлення з сайту з’являться тут автоматично.")}
@@ -1071,10 +1071,10 @@ export function renderCrmOverview(overview) {
       <header><h2 id="crm-overview-title">Продажі</h2><a href="/admin/orders" data-admin-link>Усі замовлення${icon("arrow")}</a></header>
       <div>
         ${cell("Нові замовлення", number(overview.newOrders), "Потребують підтвердження", "/admin/orders?status=new", overview.newOrders ? "warning" : "")}
-        ${cell("В роботі", number(overview.activeOrders), "Підтверджені, комплектуються, в дорозі", "/admin/orders?status=confirmed")}
-        ${cell("Сьогодні", number(overview.ordersToday), "Замовлень за день", "/admin/orders")}
+        ${cell("В роботі", number(overview.activeOrders), "Підтверджені, комплектуються, в дорозі", "/admin/orders?status=working")}
+        ${cell("Сьогодні", number(overview.ordersToday), "Замовлень за день", "/admin/orders?status=today")}
         ${cell("Нові заявки", number(overview.newLeads), "Звернення, специфікації, дзвінки", "/admin/leads?status=new", overview.newLeads ? "warning" : "")}
-        ${cell("Виконано за 30 днів", money(overview.revenue30d), "Сума виконаних замовлень", "/admin/orders?status=completed")}
+        ${cell("Виконано за 30 днів", money(overview.revenue30d), "За датою створення замовлення", "/admin/orders?status=completed30")}
         ${cell("Клієнтів", number(overview.customers), "Карток у базі", "/admin/customers")}
       </div>
     </section>`;

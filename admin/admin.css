@@ -1453,6 +1453,7 @@ ol {
 }
 
 .admin-products-table-wrap {
+  position: relative;
   overflow: auto;
   border: 1px solid var(--divider);
   background: var(--surface);
