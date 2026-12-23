@@ -257,6 +257,7 @@
 
 .storefront-showcase__viewport {
   overflow: hidden;
+  container: showcase / size;
 }
 
 .storefront-showcase__track {
@@ -336,6 +337,21 @@
   filter: none;
 }
 
+/* Dark ink disappears on a photograph. Use the reverse mark only for
+   transparent dark logos, keeping the colour artwork on light layouts. */
+.storefront-slide:not(.storefront-slide--product) .storefront-slide__brand:is(
+  [src$="/rehau.svg"], [src$="/baxi.svg"], [src$="/general-fittings.svg"],
+  [src$="/feniks.png"], [src$="/tervix.png"]
+) {
+  filter: brightness(0) invert(1);
+}
+
+/* The TECH artwork is black ink on opaque white. */
+.storefront-slide:not(.storefront-slide--product) .storefront-slide__brand[src$="/tech.webp"] {
+  filter: invert(1);
+  mix-blend-mode: screen;
+}
+
 .storefront-slide__technical {
   position: absolute;
   top: clamp(40px, 4vw, 60px);
@@ -360,7 +376,8 @@
 .storefront-slide h1,
 .storefront-slide h2 {
   max-width: 480px;
-  margin-top: clamp(58px, 7vw, 96px);
+  margin-top: auto;
+  text-wrap: balance;
   font-size: clamp(28px, 3.15vw, 46px);
   font-weight: 750;
   letter-spacing: -.05em;
@@ -369,6 +386,7 @@
 
 .storefront-slide__lead {
   max-width: 390px;
+  text-wrap: pretty;
   margin-top: 14px;
   color: rgba(255, 255, 255, .92);
   font-size: clamp(13px, 1.3vw, 18px);
@@ -1633,6 +1651,68 @@
     font-size: 13px;
   }
 
+}
+
+/* At laptop widths the centre column can be as narrow as a phone.
+   Compose around the actual frame, independent of screen breakpoints. */
+@container showcase (aspect-ratio >= 6/5) {
+  .storefront-slide:not(.storefront-slide--product) .storefront-slide__content {
+    width: min(54%, 476px);
+    padding: clamp(22px, 6cqw, 46px) 0 clamp(80px, 20cqh, 104px) clamp(22px, 5.5cqw, 46px);
+  }
+
+  .storefront-slide:not(.storefront-slide--product) h2 {
+    font-size: clamp(26px, min(6cqw, 8.5cqh), 46px);
+    line-height: 1.03;
+  }
+
+  .storefront-slide:not(.storefront-slide--product) .storefront-slide__lead {
+    max-width: min(45cqw, 360px);
+    font-size: clamp(13px, 2.45cqw, 18px);
+  }
+
+  .storefront-slide:not(.storefront-slide--product) .button {
+    margin-top: clamp(18px, 5.5cqh, 32px);
+  }
+}
+
+@container showcase (aspect-ratio < 6/5) {
+  .storefront-slide:not(.storefront-slide--product) {
+    --photo-height: 69%;
+    --photo-base: #101113;
+    background-color: var(--photo-base);
+  }
+
+  .storefront-slide:not(.storefront-slide--product) .storefront-slide__image {
+    height: var(--photo-height);
+  }
+
+  .storefront-slide:not(.storefront-slide--product)::after {
+    background:
+      linear-gradient(0deg, var(--photo-base) calc(100% - var(--photo-height)), rgba(12, 13, 15, .82) 43%, transparent 69%),
+      linear-gradient(105deg, rgba(10, 11, 12, .72), transparent 60%);
+  }
+
+  .storefront-slide:not(.storefront-slide--product) .storefront-slide__content {
+    width: 100%;
+    padding: 5cqw 5cqw 18cqh;
+  }
+
+  .storefront-slide:not(.storefront-slide--product) h2 {
+    font-size: clamp(24px, 7.3cqw, 34px);
+    line-height: 1.04;
+  }
+
+  .storefront-slide:not(.storefront-slide--product) .storefront-slide__lead {
+    max-width: 34em;
+    margin-top: 8px;
+    font-size: clamp(12px, 3.3cqw, 15px);
+    line-height: 1.35;
+  }
+
+  .storefront-slide:not(.storefront-slide--product) .button {
+    margin-top: clamp(12px, 3.7cqh, 18px);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
