@@ -476,6 +476,14 @@ body[data-page="brand"] { background: var(--canvas); }
 .catalog-section-tabs a.is-active span { color: #d8b400; }
 .catalog-subcategory-tabs { flex-wrap: wrap; gap: 5px 16px; min-height: 36px; padding: 9px 1px 0; overflow: visible; }
 .catalog-subcategory-tabs--many { row-gap: 4px; }
+.catalog-selection { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 18px; margin-block: 12px; font-size: 13px; line-height: 1.5; }
+.catalog-selection strong { color: var(--text-secondary); font-weight: 600; }
+.catalog-selection a { padding-block: 6px; color: var(--text); font-weight: 600; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--divider); }
+.catalog-selection a:hover, .catalog-selection a:focus-visible { text-decoration-color: var(--yellow); }
+@media (max-width: 640px) {
+  .catalog-selection strong { flex-basis: 100%; }
+  .catalog-selection a { min-width: 44px; padding-block: 12px; }
+}
 .catalog-subcategory-tabs a { flex: 0 0 auto; min-height: 27px; padding: 4px 0 5px; border-bottom: 2px solid transparent; color: var(--text-secondary); font-size: 11px; font-weight: 650; white-space: nowrap; transition: border-color .2s ease, color .2s ease; }
 .catalog-subcategory-tabs a span { margin-left: 4px; color: var(--text-subtle); font-size: 10px; }
 .catalog-subcategory-tabs a:hover,

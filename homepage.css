@@ -38,7 +38,7 @@
   grid-column: 1;
   grid-row: 1;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: repeat(var(--storefront-category-count, 7), 1fr);
+  grid-template-rows: repeat(var(--storefront-category-count, 5), 1fr);
   min-width: 0;
   padding: 6px 18px 4px 0;
   background: #fff;
@@ -640,7 +640,7 @@
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: linear-gradient(90deg, rgba(10, 11, 12, .68), rgba(10, 11, 12, .4) 48%, transparent 72%);
+  background: linear-gradient(90deg, rgba(10, 11, 12, .72), rgba(10, 11, 12, .6) 52%, transparent 90%);
   pointer-events: none;
 }
 

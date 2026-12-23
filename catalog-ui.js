@@ -123,20 +123,42 @@ window.sofievkaCatalogUIReady = (async function () {
     select.value = sort;
   };
 
-  // Facet re-renders replace the markup; keep keyboard focus on the same control.
+  // Removing a filter can bring back whole groups above it. Keep the visible control in place
+  // inside the sidebar or drawer, measuring just before the response renders in case the user scrolled.
   const withFacetFocus = (root, renderFn) => {
     const active = document.activeElement;
+    const panel = root.closest("[data-filter]");
     let selector = "";
     if (active && root.contains(active)) {
       if (active.dataset.filterKey) selector = `[data-filter-key="${CSS.escape(active.dataset.filterKey)}"][value="${CSS.escape(active.value)}"]`;
       else if (active.matches("[data-price-min]")) selector = "[data-price-min]";
       else if (active.matches("[data-price-max]")) selector = "[data-price-max]";
       else if (active.matches("[data-price-apply]")) selector = "[data-price-apply]";
-      else if (active.matches("[data-brand-search]")) selector = "[data-brand-search]";
+      else if (active.matches("[data-range-min], [data-range-max], [data-range-apply]")) {
+        const group = active.closest("[data-range-group]");
+        const field = active.matches("[data-range-min]") ? "min" : active.matches("[data-range-max]") ? "max" : "apply";
+        selector = `[data-range-group="${CSS.escape(group.dataset.rangeGroup)}"] [data-range-${field}]`;
+      } else if (active.matches("[data-brand-search]")) selector = "[data-brand-search]";
       else if (active.dataset.facetMore) selector = `[data-facet-more="${CSS.escape(active.dataset.facetMore)}"]`;
     }
+    const panelOffset = element => element.getBoundingClientRect().top - panel.getBoundingClientRect().top;
+    // Expanding a group should expose its new options, not follow the button to the bottom.
+    const offset = selector && panel && !active.dataset.facetMore ? panelOffset(active) : -1;
+    const inView = offset >= 0 && offset < panel.clientHeight;
     renderFn();
-    if (selector) root.querySelector(selector)?.focus({ preventScroll: true });
+    const replacement = selector && root.querySelector(selector);
+    if (!replacement) return;
+    replacement.focus({ preventScroll: true });
+    if (inView && replacement.getClientRects().length) panel.scrollTop += panelOffset(replacement) - offset;
+  };
+
+  // A shorter result set can push the sticky sidebar offscreen and leave the footer under the pointer.
+  const withFilterPanelPosition = (panel, renderFn) => {
+    const top = panel?.contains(document.activeElement) ? panel.getBoundingClientRect().top : null;
+    renderFn();
+    if (top === null || top < 0) return;
+    const shift = panel.getBoundingClientRect().top - top;
+    if (shift < 0) window.scrollBy({ top: shift, behavior: "instant" });
   };
 
   // The filter panel is a sidebar on desktop and an off-canvas dialog up to 900 px: there it is inert while closed,
@@ -346,11 +368,11 @@ window.sofievkaCatalogUIReady = (async function () {
       : (ctx.currentCategory?.description || ctx.section.description);
     document.title = title;
     ensureMeta("description", description);
-    // The catalog root and brand pages have no current category; only a missing or inactive one is noindex,
+    // The catalog root and brand pages have no current category; missing, empty and inactive categories stay noindex,
     // and brands without products stay noindex (they are not in the sitemap).
     const hidden = ctx.notFound
       || (ctx.isBrand && (!ctx.brand || catalog.countForBrand?.(ctx.brand.id) === 0))
-      || (ctx.currentCategory && ctx.currentCategory.status !== "active");
+      || (ctx.currentCategory && (ctx.currentCategory.status !== "active" || catalog.countForCategory?.(ctx.currentCategory.id) === 0));
     ensureMeta("robots", hidden || hasFilters ? "noindex,follow" : "index,follow");
     let canonical = document.head.querySelector('link[rel="canonical"]');
     if (!canonical) { canonical = document.createElement("link"); canonical.rel = "canonical"; document.head.append(canonical); }
@@ -401,16 +423,89 @@ window.sofievkaCatalogUIReady = (async function () {
     }).join("")}</nav>`;
   }
 
+  // Pipes and fittings have a single canonical listing used by both systems.
+  // Do not duplicate products or include the cross-links in section totals.
+  function browseCategories(parentId) {
+    const children = catalog.availableCategories(parentId);
+    if (parentId !== "heating" && parentId !== "water-supply") return children;
+    const shared = [
+      ["water-heating-pipes", parentId === "heating" ? "Труби для опалення" : "Труби для водопостачання"],
+      ["pipe-fittings", "Фітинги для труб"]
+    ];
+    const links = shared.flatMap(([id, title]) => {
+      const category = catalog.categoryById[id];
+      return category?.status === "active" && category.visibility === "catalog" && catalog.countForCategory(id) > 0
+        ? [{ ...category, name: title, title }] : [];
+    });
+    const rest = children.filter(child => !links.some(link => link.id === child.id));
+    const position = parentId === "heating" ? rest.findIndex(child => child.id === "heat-generation") + 1 : 0;
+    rest.splice(position, 0, ...links);
+    return rest;
+  }
+
+  // A selection request is a contact form shortcut, never an inventory record.
+  const selections = [
+    { id: "uponor", title: "Комплектуючі Uponor Ecoflex для теплотрас", categories: ["district-heating-pipes", "district-heating-components"], match: /uponor|упонор|ecoflex|екофлекс/iu },
+    { id: "asg", title: "Фітинги ASG для труб", detail: "Допоможіть вибрати між оцинкованими фітингами й фітингами з нержавійки.", categories: ["pipe-fittings", "heating-fittings"], match: /\bASG\b|асг(?!\p{L})/iu },
+    { id: "kht", title: "Бойлери й баки KHT", categories: ["hot-water-storage", "hot-water-tanks", "heat-accumulators"], match: /\bKHT\b|кнт(?!\p{L})/iu },
+    { id: "bradas", title: "Обладнання Bradas для поливу", categories: ["irrigation"], match: /bradas|брадас/iu },
+    { id: "pump-coupling", title: "Кабельні муфти для свердловинних насосів", categories: ["pump-accessories", "borehole-pumps"], match: /кабел.*муфт|муфт.*(?:кабел|свердловин)/iu },
+    { id: "pump-cable", title: "Троси з нержавійки для насосів", categories: ["pump-accessories", "borehole-pumps"], match: /(?<!\p{L})трос(?:и|а|ів|у)?(?!\p{L})/iu },
+    ...[6, 10, 16].map(bar => ({
+      id: "pe-" + bar, pressure: bar, title: "Чорна ПЕ-труба для води, " + bar + " бар", categories: ["water-heating-pipes"],
+      matches(query) {
+        const pressure = query.match(/(\d+)\s*(?:бар|bar)/iu);
+        return /(?:пнд|поліетилен|(?:пе|pe)[\s-]*труб|труб\p{L}*\s+(?:пе|pe|чорн)|чорн\p{L}*\s+труб)/iu.test(query)
+          && (!pressure || Number(pressure[1]) === bar);
+      }
+    })),
+    { id: "oxi", title: "Пелетні пальники OXI", categories: ["pellet-burners"], match: /\bOXI\b|оксі(?!\p{L})/iu }
+  ];
+  const selectionUrl = item => "/contact?intent=selection&item=" + item.id + "#contact-form";
+  const selectionById = id => selections.find(item => item.id === id);
+  const selectionMatches = query => selections.filter(item => item.matches ? item.matches(query) : item.match.test(query));
+  function selectionLinks(items) {
+    if (!items.length) return "";
+    const pipeOptions = items.length > 1 && items.every(item => item.pressure);
+    const label = pipeOptions ? "Підібрати чорну ПЕ-трубу для води" : "Запит на підбір";
+    const links = items.map(item =>
+      `<a href="${escapeHtml(selectionUrl(item))}" aria-label="Підібрати — ${escapeHtml(item.title)}">${pipeOptions ? item.pressure + " бар" : escapeHtml(item.title)}</a>`
+    ).join("");
+    return `<nav class="catalog-selection" aria-label="Запит на підбір"><strong>${label}</strong>${links}</nav>`;
+  }
+  function selectionMarkup(ctx) {
+    const items = selections.filter(item => ctx.isBrand
+      ? ctx.brand?.id === "oxi" && item.id === "oxi"
+      : item.categories.includes(ctx.currentCategory?.id));
+    return selectionLinks(items);
+  }
+
+  const brandCategories = {
+    rehau: [
+      ["water-heating-pipes", "Труби"], ["pipe-fittings", "Фітинги"], ["distribution-manifolds", "Колектори"],
+      ["underfloor-heating", "Тепла підлога"], ["manifold-cabinets", "Колекторні шафи"],
+      ["district-heating-pipes", "Труби для теплотрас"], ["district-heating-components", "Комплектуючі для теплотрас"]
+    ],
+    termojet: [["distribution-manifolds", "Розподільчі колектори"], ["manifolds-with-hydraulic-separator", "Колектори з гідророздільником"]]
+  };
+  function brandCategoryLinks(brandId) {
+    const items = (brandCategories[brandId] || []).filter(([id]) => catalog.categoryById[id] && catalog.countForCategory(id) > 0);
+    if (!items.length) return "";
+    return `<nav class="catalog-subcategory-tabs" aria-label="Категорії виробника">${items.map(([id, title]) =>
+      `<a href="${escapeHtml(catalog.categoryUrl(id))}?brand=${encodeURIComponent(brandId)}">${escapeHtml(title)}</a>`).join("")}</nav>`;
+  }
+
   function subcategoryMarkup(ctx) {
-    if (ctx.isBrand || ctx.notFound || !ctx.currentCategory) return "";
+    if (ctx.isBrand) return brandCategoryLinks(ctx.brand?.id);
+    if (ctx.notFound || !ctx.currentCategory) return "";
     const current = ctx.currentCategory;
     const hasChildren = catalog.availableCategories(current.id).length > 0;
     const parent = hasChildren ? current : catalog.categoryById[current.parentId];
     if (!parent) return "";
-    const categories = catalog.availableCategories(parent.id);
+    const categories = browseCategories(parent.id);
     if (!categories.length) return "";
     const parentCount = catalog.countForCategory?.(parent.id) ?? catalog.productsForCategory(parent.id).length;
-    return `<nav class="catalog-subcategory-tabs${categories.length > 7 ? " catalog-subcategory-tabs--many" : ""}" aria-label="Категорії поточного рівня"><a href="${catalog.categoryUrl(parent.id)}" class="${current.id === parent.id ? "is-active" : ""}"${current.id === parent.id ? ' aria-current="page"' : ""}>Усе: ${escapeHtml(parent.shortTitle || parent.name)} <span>${parentCount}</span></a>${categories.map(category => `<a href="${catalog.categoryUrl(category.id)}" class="${current.id === category.id ? "is-active" : ""}"${current.id === category.id ? ' aria-current="page"' : ""}>${escapeHtml(category.name)} <span>${catalog.countForCategory?.(category.id) ?? catalog.productsForCategory(category.id).length}</span></a>`).join("")}</nav>`;
+    return `<nav class="catalog-subcategory-tabs${categories.length > 7 ? " catalog-subcategory-tabs--many" : ""}" aria-label="Категорії поточного рівня"><a href="${catalog.categoryUrl(parent.id)}" class="${current.id === parent.id ? "is-active" : ""}"${current.id === parent.id ? ' aria-current="page"' : ""}>Усе: ${escapeHtml(parent.shortTitle || parent.name)} <span>${parentCount}</span></a>${categories.map(category => `<a href="${catalog.categoryUrl(category.id)}" class="${current.id === category.id ? "is-active" : ""}"${current.id === category.id ? ' aria-current="page"' : ""}>${escapeHtml(category.name)}${category.parentId === parent.id ? ` <span>${catalog.countForCategory(category.id)}</span>` : ""}</a>`).join("")}</nav>`;
   }
 
   function introMarkup(ctx, total) {
@@ -436,6 +531,12 @@ window.sofievkaCatalogUIReady = (async function () {
       : `<h2>${escapeHtml(ctx.currentCategory?.name || ctx.section.name)}: підбір за технічними параметрами</h2><p>${escapeHtml(ctx.currentCategory?.description || ctx.section.description)} Перед замовленням звірте робочу точку, приєднання та умови монтажу з документацією моделі — менеджер допоможе з підбором.</p>`;
     return `<section class="catalog-seo"><div class="container">${content}</div></section>`;
   }
+  // Match the existing grid while filters load. Six placeholders alone would collapse a long listing.
+  function productSkeletons(cards = []) {
+    const skeleton = height => `<div class="product-skeleton" aria-hidden="true"${height ? ` style="min-height:${height}px"` : ""}><i></i><b></b><span></span><span></span></div>`;
+    return cards.length ? Array.from(cards, card => skeleton(card.offsetHeight)).join("") : skeleton().repeat(6);
+  }
+
   function render({ pageName = "catalog" } = {}) {
     const ctx = context(pageName);
     const total = scopeCount(ctx);
@@ -443,8 +544,8 @@ window.sofievkaCatalogUIReady = (async function () {
     if (ctx.notFound || (ctx.isBrand && !ctx.brand)) return introMarkup(ctx, 0);
     if (ctx.currentCategory?.status === "future") return `${introMarkup(ctx, 0)}<section class="catalog-workspace catalog-workspace--state"><div class="container"><div class="catalog-state"><p class="page-kicker">Асортимент готується</p><h2>Розділ готується до наповнення</h2><p>Тут з’являться товари після перевірки категорій, характеристик і доступності.</p><a class="button button--secondary" href="/catalog">Перейти до каталогу</a></div></div></section>`;
     if (ctx.currentCategory?.visibility === "service") return `${introMarkup(ctx, 0)}<section class="catalog-workspace catalog-workspace--state"><div class="container"><div class="catalog-state"><p class="page-kicker">Сервісна послуга</p><h2>Пусконалагодження не є товаром каталогу</h2><p>Умови, виїзд і вартість погоджуються сервісним центром після перевірки обладнання та об’єкта.</p><a class="button button--primary" href="/service-center">Звернутися до сервісного центру</a></div></div></section>`;
-    const skeletons = Array.from({ length: 6 }, () => `<div class="product-skeleton" aria-hidden="true"><i></i><b></b><span></span><span></span></div>`).join("");
-    return `${introMarkup(ctx, total)}<section class="catalog-workspace"><div class="container">${selectorMarkup(ctx)}${subcategoryMarkup(ctx)}<div class="catalog-mobile-tools"><button class="button button--secondary mobile-filter-button" type="button" data-filter-toggle aria-expanded="false" aria-controls="catalog-filter-panel">Фільтри</button><span data-mobile-result-count>${countLabel(total)}</span></div><div class="catalog-layout"><div class="catalog-filter-backdrop" data-filter-backdrop hidden></div><div class="catalog-filter" id="catalog-filter-panel" data-filter role="region" aria-label="Фільтри каталогу"><div class="catalog-filter__head"><div><span>Параметри вибору</span><h2>Фільтри</h2></div><button type="button" data-filter-close aria-label="Закрити фільтри">Закрити</button></div><div data-facet-root></div><div class="catalog-filter__footer"><button class="button button--primary" type="button" data-filter-apply>Показати <span data-drawer-count>${countLabel(total)}</span></button></div></div><div class="catalog-results"><div class="catalog-toolbar"><div><p><strong data-result-count>${total}</strong> <span data-result-label>${countLabel(total).replace(/^\d+\s+/, "")}</span></p><div class="active-filters" data-active-filters></div></div><label>Сортування<select data-catalog-sort><option value="default">За замовчуванням</option><option value="price-asc">За ціною ↑</option><option value="price-desc">За ціною ↓</option></select></label></div><div class="catalog-products is-loading" data-catalog-products>${skeletons}</div><div class="catalog-more"><p class="catalog-more__error" data-load-more-error role="alert" hidden></p><button class="button button--secondary" type="button" data-load-more>Показати ще</button></div></div></div></div></section>${editorialMarkup(ctx, total)}`;
+    const skeletons = productSkeletons();
+    return `${introMarkup(ctx, total)}<section class="catalog-workspace"><div class="container">${selectorMarkup(ctx)}${subcategoryMarkup(ctx)}${selectionMarkup(ctx)}<div class="catalog-mobile-tools"><button class="button button--secondary mobile-filter-button" type="button" data-filter-toggle aria-expanded="false" aria-controls="catalog-filter-panel">Фільтри</button><span data-mobile-result-count>${countLabel(total)}</span></div><div class="catalog-layout"><div class="catalog-filter-backdrop" data-filter-backdrop hidden></div><div class="catalog-filter" id="catalog-filter-panel" data-filter role="region" aria-label="Фільтри каталогу"><div class="catalog-filter__head"><div><span>Параметри вибору</span><h2>Фільтри</h2></div><button type="button" data-filter-close aria-label="Закрити фільтри">Закрити</button></div><div data-facet-root></div><div class="catalog-filter__footer"><button class="button button--primary" type="button" data-filter-apply>Показати <span data-drawer-count>${countLabel(total)}</span></button></div></div><div class="catalog-results"><div class="catalog-toolbar"><div><p><strong data-result-count>${total}</strong> <span data-result-label>${countLabel(total).replace(/^\d+\s+/, "")}</span></p><div class="active-filters" data-active-filters></div></div><label>Сортування<select data-catalog-sort><option value="default">За замовчуванням</option><option value="price-asc">За ціною ↑</option><option value="price-desc">За ціною ↓</option></select></label></div><div class="catalog-products is-loading" data-catalog-products>${skeletons}</div><div class="catalog-more"><p class="catalog-more__error" data-load-more-error role="alert" hidden></p><button class="button button--secondary" type="button" data-load-more>Показати ще</button></div></div></div></div></section>${editorialMarkup(ctx, total)}`;
   }
 
   function readState(ctx) {
@@ -530,6 +631,13 @@ window.sofievkaCatalogUIReady = (async function () {
     items.sort(numeric
       ? (a, b) => (Number(a.value) || 0) - (Number(b.value) || 0)
       : (a, b) => b.count - a.count || a.label.localeCompare(b.label, "uk", { numeric: true }));
+    if (key === "category" && options.brandId) {
+      const priority = brandCategories[options.brandId]?.map(([id]) => id)
+        || (["feniks", "altep", "focus", "baxi", "buderus"].includes(options.brandId)
+          ? ["gas-boilers", "solid-fuel-boilers", "pellet-boilers", "pellet-burners"] : []);
+      const ranks = new Map(priority.map((id, rank) => [id, rank]));
+      if (ranks.size) items.sort((a, b) => (ranks.get(a.value) ?? ranks.size) - (ranks.get(b.value) ?? ranks.size));
+    }
     const expanded = state.expandedGroups.has(key);
     const limit = options.limit || 8;
     const visible = expanded ? items : items.filter((item, index) => index < limit || selected.includes(item.value));
@@ -541,7 +649,7 @@ window.sofievkaCatalogUIReady = (async function () {
   function renderFacets(ctx, baseProducts, filters, options = {}) {
     const groups = [];
     if (ctx.isBrand) {
-      groups.push(facetGroup("category", "Категорія", optionCounts(baseProducts, filters, "category"), filters, { limit: 8 }));
+      groups.push(facetGroup("category", "Категорія", optionCounts(baseProducts, filters, "category"), filters, { limit: 8, brandId: ctx.brand?.id }));
     }
     if (!ctx.isBrand) groups.push(facetGroup("brand", "Бренд", optionCounts(baseProducts, filters, "brand"), filters, { search: true, limit: 8 }));
     if (options.pricesKnown !== false || priceFilterActive(filters)) groups.push(priceGroupMarkup(filters));
@@ -600,7 +708,6 @@ window.sofievkaCatalogUIReady = (async function () {
     const { setDrawer } = bindFilterDrawer(filterPanel, backdrop);
     const loadMoreError = document.querySelector("[data-load-more-error]");
     const pricesKnown = facets => !facets?.priceBounds || facets.priceBounds.max != null;
-    const skeletons = Array.from({ length: 6 }, () => `<div class="product-skeleton" aria-hidden="true"><i></i><b></b><span></span><span></span></div>`).join("");
 
     const writeUrl = (push = true) => {
       const params = paramsFromFilters(filters);
@@ -640,7 +747,7 @@ window.sofievkaCatalogUIReady = (async function () {
     };
     const renderScopedFacets = facets => {
       const groups = [];
-      if (ctx.isBrand) groups.push(facetGroup("category", "Категорія", countsMap(facets.categoryCounts, filters.values.category), filters, { limit: 8 }));
+      if (ctx.isBrand) groups.push(facetGroup("category", "Категорія", countsMap(facets.categoryCounts, filters.values.category), filters, { limit: 8, brandId: ctx.brand?.id }));
       if (!ctx.isBrand) groups.push(facetGroup("brand", "Бренд", countsMap(facets.brandCounts, filters.values.brand), filters, { search: true, limit: 8 }));
       if (pricesKnown(facets) || priceFilterActive(filters)) groups.push(priceGroupMarkup(filters));
       groups.push(facetGroup("availability", "Наявність", countsMap(facets.availabilityCounts, filters.values.availability), filters, { limit: 4 }));
@@ -654,8 +761,10 @@ window.sofievkaCatalogUIReady = (async function () {
           if (bounds && !filters.values[key]?.length) groups.push(rangeGroupMarkup(key, definition.label, bounds, filters.ranges?.[key]));
           else groups.push(facetGroup(key, definition.label, countsMap(counts, filters.values[key]), filters, { limit: 7 }));
         });
-      withFacetFocus(facetRoot, () => { facetRoot.innerHTML = `${groups.filter(Boolean).join("")}<button class="filter-reset" type="button" data-filter-clear>Скинути всі фільтри</button>`; });
-      if (state.brandQuery) filterBrandOptions();
+      withFacetFocus(facetRoot, () => {
+        facetRoot.innerHTML = `${groups.filter(Boolean).join("")}<button class="filter-reset" type="button" data-filter-clear>Скинути всі фільтри</button>`;
+        if (state.brandQuery) filterBrandOptions();
+      });
       syncSortOptions(pricesKnown(facets), filters.sort);
     };
     const updateCounters = () => {
@@ -672,7 +781,7 @@ window.sofievkaCatalogUIReady = (async function () {
       const activeCount = Object.values(filters.values).reduce((sum, values) => sum + values.length, 0) + Object.keys(filters.ranges || {}).length + Number(Boolean(filters.minPrice)) + Number(Number.isFinite(filters.maxPrice));
       if (mobileButton) mobileButton.textContent = activeCount ? `Фільтри · ${activeCount}` : "Фільтри";
     };
-    const renderProducts = () => {
+    const renderProducts = () => withFilterPanelPosition(filterPanel, () => {
       window.sofievkaRegisterScopedProducts?.(currentProducts);
       productRoot.classList.remove("is-loading");
       productRoot.removeAttribute("aria-busy");
@@ -686,7 +795,7 @@ window.sofievkaCatalogUIReady = (async function () {
             : `<div class="catalog-empty"><span aria-hidden="true">0</span><h2>Товарів у цьому розділі поки немає</h2><p>Перейдіть до іншого розділу каталогу.</p><a class="button button--secondary" href="/catalog">Увесь каталог</a></div>`;
       trackProductImages(productRoot);
       updateCounters();
-    };
+    });
     // A failed «Показати ще» keeps the cards and filters already on screen; the message sits above the button.
     const renderLoadMoreError = error => {
       if (loadMoreError) { loadMoreError.textContent = "Не вдалося завантажити наступні товари. Перевірте з’єднання та натисніть «Показати ще» ще раз."; loadMoreError.hidden = false; }
@@ -711,9 +820,11 @@ window.sofievkaCatalogUIReady = (async function () {
       const nextPage = append ? page + 1 : 1;
       clearLoadMoreError();
       if (!append) {
+        if (!productRoot.classList.contains("is-loading")) {
+          productRoot.innerHTML = productSkeletons(productRoot.querySelectorAll("[data-product-card]"));
+        }
         productRoot.classList.add("is-loading");
         productRoot.setAttribute("aria-busy", "true");
-        productRoot.innerHTML = skeletons;
       } else {
         const loadMore = document.querySelector("[data-load-more]");
         if (loadMore) { loadMore.disabled = true; loadMore.setAttribute("aria-busy", "true"); loadMore.textContent = "Завантаження…"; }
@@ -838,6 +949,13 @@ window.sofievkaCatalogUIReady = (async function () {
   }
 
   function bind({ pageName = "catalog", productCard } = {}) {
+    // Reveal off-screen tabs without scrolling the page or disturbing a restored listing.
+    for (const tabs of document.querySelectorAll(".catalog-section-tabs, .catalog-subcategory-tabs")) {
+      const selected = tabs.querySelector('[aria-current="page"]');
+      if (!selected || tabs.scrollWidth <= tabs.clientWidth) continue;
+      const offset = selected.getBoundingClientRect().left - tabs.getBoundingClientRect().left;
+      if (offset + selected.offsetWidth > tabs.clientWidth) tabs.scrollLeft = offset - (tabs.clientWidth - selected.offsetWidth) / 2;
+    }
     if (window.sofievkaCatalogScopedDataSource) return bindScoped({ pageName, productCard });
     const productRoot = document.querySelector("[data-catalog-products]");
     const facetRoot = document.querySelector("[data-facet-root]");
@@ -859,14 +977,17 @@ window.sofievkaCatalogUIReady = (async function () {
       applyMetadata(ctx, hasIndexableFilters(filters));
     };
 
-    const renderResults = () => {
+    const renderResults = () => withFilterPanelPosition(filterPanel, () => {
       const baseProducts = scopeProducts(ctx);
       const results = filteredProducts(baseProducts, filters);
       const cataloguePreparing = Number(window.sofievkaCatalogSnapshot?.totalProducts) === 0;
       if (filters.sort === "price-asc") results.sort((a, b) => catalog.compareProductsByPrice(a, b, "asc"));
       if (filters.sort === "price-desc") results.sort((a, b) => catalog.compareProductsByPrice(a, b, "desc"));
       const pricesKnown = filteredProducts(baseProducts, filters, "price").some(hasPrice);
-      withFacetFocus(facetRoot, () => { facetRoot.innerHTML = renderFacets(ctx, baseProducts, filters, { pricesKnown }); });
+      withFacetFocus(facetRoot, () => {
+        facetRoot.innerHTML = renderFacets(ctx, baseProducts, filters, { pricesKnown });
+        if (state.brandQuery) filterBrandOptions();
+      });
       productRoot.classList.remove("is-loading");
       productRoot.innerHTML = results.length ? results.slice(0, state.visibleCount).map(productCard).join("") : baseProducts.length
         ? `<div class="catalog-empty"><span aria-hidden="true">0</span><h2>Товарів за цими параметрами немає</h2><p>Змініть один із фільтрів або скиньте вибір.</p><button class="button button--secondary" type="button" data-filter-clear>Скинути фільтри</button></div>`
@@ -886,8 +1007,7 @@ window.sofievkaCatalogUIReady = (async function () {
       const mobileButton = document.querySelector("[data-filter-toggle]");
       const activeCount = Object.values(filters.values).reduce((sum, values) => sum + values.length, 0) + Number(Boolean(filters.minPrice)) + Number(Number.isFinite(filters.maxPrice));
       if (mobileButton) mobileButton.textContent = activeCount ? `Фільтри · ${activeCount}` : "Фільтри";
-      if (state.brandQuery) filterBrandOptions();
-    };
+    });
 
     const update = (push = true) => { pendingRestore = null; state.visibleCount = 24; writeUrl(push); renderResults(); };
     const applyPrice = () => { Object.assign(filters, readPriceInputs()); update(); };
@@ -960,7 +1080,7 @@ window.sofievkaCatalogUIReady = (async function () {
     const currentId = route.notFound ? "" : route.currentCategory?.id || "";
     const currentBranch = new Set(currentId ? [...catalog.getCategoryAncestors(currentId).map(category => category.id), currentId] : []);
     const columns = catalog.navigationSections.filter(section => section.id !== "all").map(section => {
-      const children = catalog.availableCategories(section.id);
+      const children = browseCategories(section.id);
       const sectionCurrent = route.sectionId === section.id;
       const sectionName = section.shortTitle || section.name;
       return `<section class="${sectionCurrent ? "is-current-section" : ""}"><a class="catalog-menu__title${currentId === section.id ? " is-current" : ""}" href="${catalog.getCategoryPath(section.id)}"${currentId === section.id ? ' aria-current="page"' : ""}><span><strong>${escapeHtml(sectionName)}</strong><small>${escapeHtml(section.menuDescription || section.description)}</small></span><i aria-hidden="true">→</i></a>${children.length ? `<div class="catalog-menu__children"><a class="catalog-menu__section-all" href="${catalog.getCategoryPath(section.id)}">Усі товари: ${escapeHtml(sectionName)}</a>${children.map(category => `<a class="${currentBranch.has(category.id) ? "is-current" : ""}" href="${catalog.getCategoryPath(category.id)}"${currentId === category.id ? ' aria-current="page"' : ""}>${escapeHtml(category.name)}</a>`).join("")}</div>` : ""}</section>`;
@@ -1092,7 +1212,7 @@ window.sofievkaCatalogUIReady = (async function () {
   // The search placeholder types example queries in grey and erases them, one after another. It stops and
   // shows the plain hint while the field has focus or text, waits while the tab is hidden, and stays plain for
   // visitors who prefer reduced motion.
-  const TYPED_SEARCH_HINTS = ["котел", "насос", "фільтр", "бойлер", "радіатор", "кондиціонер", "гідроакумулятор", "зворотний осмос"];
+  const TYPED_SEARCH_HINTS = ["котел", "насос", "фільтр", "бойлер", "радіатор", "фітинги", "гідроакумулятор", "зворотний осмос"];
   function typeSearchHints(input) {
     if (!input || input.dataset.typedHints === "true" || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
     input.dataset.typedHints = "true";
@@ -1165,7 +1285,7 @@ window.sofievkaCatalogUIReady = (async function () {
       input.setAttribute("aria-expanded", "false");
       setSelected(-1);
     };
-    const option = ({ href, title, meta, image = "", kind, index }) => `<a id="${escapeHtml(instanceId)}-option-${index}" class="search-suggestion search-suggestion--${kind}" href="${escapeHtml(href)}" role="option" aria-selected="false">${image ? `<span class="search-suggestion__image"><img src="${escapeHtml(image)}" width="56" height="56" alt="" loading="lazy"></span>` : `<span class="search-suggestion__mark" aria-hidden="true">${kind === "brand" ? "B" : kind === "category" ? "C" : "S"}</span>`}<span class="search-suggestion__text"><strong>${escapeHtml(title)}</strong><small>${escapeHtml(meta)}</small></span><span class="search-suggestion__arrow" aria-hidden="true">→</span></a>`;
+    const option = ({ href, title, meta, image = "", kind, index }) => `<a id="${escapeHtml(instanceId)}-option-${index}" class="search-suggestion search-suggestion--${kind}" href="${escapeHtml(href)}" role="option" aria-selected="false">${image ? `<span class="search-suggestion__image"><img src="${escapeHtml(image)}" width="56" height="56" alt="" loading="lazy"></span>` : `<span class="search-suggestion__mark" aria-hidden="true">${kind === "brand" ? "B" : kind === "category" ? "C" : kind === "selection" ? "?" : "S"}</span>`}<span class="search-suggestion__text"><strong>${escapeHtml(title)}</strong><small>${escapeHtml(meta)}</small></span><span class="search-suggestion__arrow" aria-hidden="true">→</span></a>`;
     const group = (label, kind, items, startIndex, mapItem) => {
       if (!items.length) return { html: "", next: startIndex };
       const headingId = `${instanceId}-${kind}-heading`;
@@ -1204,6 +1324,9 @@ window.sofievkaCatalogUIReady = (async function () {
       blocks.push(brandGroup.html); index = brandGroup.next;
       const seriesGroup = group("Серії", "series", found.series, index, hit => ({ href: hit.href || `/search?q=${encodeURIComponent(hit.entity.name)}`, title: hit.entity.name, meta: countLabel(hit.count) }));
       blocks.push(seriesGroup.html); index = seriesGroup.next;
+      const requests = group("Запит на підбір", "selection", selectionMatches(rawQuery), index, item =>
+        ({ href: selectionUrl(item), title: item.title, meta: "Уточнити ціну та наявність" }));
+      blocks.push(requests.html); index = requests.next;
       const hasResults = index > 0;
       results.innerHTML = hasResults
         ? `${blocks.join("")}<a class="search-results__all" id="${escapeHtml(instanceId)}-option-${index}" role="option" aria-selected="false" href="/search?q=${encodeURIComponent(rawQuery.trim())}"><span>Показати всі результати для «${escapeHtml(rawQuery.trim())}»</span><span aria-hidden="true">→</span></a>`
@@ -1279,5 +1402,5 @@ window.sofievkaCatalogUIReady = (async function () {
     }).join("");
   }
 
-  window.sofievkaCatalogUI = Object.freeze({ render, bind, renderProductCard, displaySku, productCardAttributes, trackProductImages, megaMenu, bindMenu, bindSearch, homeCards, applyMetadata, preserveDataSource, sectionIcon });
+  window.sofievkaCatalogUI = Object.freeze({ render, bind, renderProductCard, displaySku, productCardAttributes, trackProductImages, megaMenu, bindMenu, bindSearch, browseCategories, selectionById, selectionMatches, selectionLinks, homeCards, applyMetadata, preserveDataSource, sectionIcon });
 })();

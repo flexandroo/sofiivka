@@ -765,7 +765,10 @@
     if (!message || message.value) return;
     const intent = new URLSearchParams(location.search).get("intent");
     if (!requested && intent === "selection") {
-      message.value = "Прошу допомогти з підбором обладнання. ";
+      const item = window.sofievkaCatalogUI?.selectionById?.(new URLSearchParams(location.search).get("item"));
+      message.value = item
+        ? `Прошу підібрати «${item.title}» та уточнити ціну й наявність. ${item.detail || ""}`
+        : "Прошу допомогти з підбором обладнання. ";
       document.querySelector("#contact-form")?.scrollIntoView({ block: "start" });
       return;
     }
@@ -908,7 +911,7 @@
   function footerExtended() {
     const footerCatalogLinks = (window.sofievkaCatalog?.activeSections || []).map(section =>
       `<a href="${escapeHtml(window.sofievkaCatalog.sectionUrl(section.id))}">${escapeHtml(section.shortTitle || section.name)}</a>`
-    ).join("") || `<a href="/catalog/heating">Опалення</a><a href="/catalog/water-supply">Водопостачання</a><a href="/catalog/water-treatment">Водопідготовка</a><a href="/catalog/sewerage">Каналізація</a><a href="/catalog/smart-home">Розумний будинок</a><a href="/catalog/climate">Клімат</a>`;
+    ).join("") || `<a href="/catalog/heating">Опалення та котельні</a><a href="/catalog/water-supply">Водопостачання</a><a href="/catalog/sewerage">Каналізація</a><a href="/catalog/water-treatment">Водопідготовка</a><a href="/catalog/irrigation">Полив</a>`;
     return `<footer class="footer"><div class="container footer__grid">${footerSection("Каталог", footerCatalogLinks)}<div class="footer__menu" data-site-footer-menu="accordion">${footerSection("Послуги", `<a href="/installation">Монтаж</a><a href="/service-center">Сервісний центр</a><a href="/solutions">Комплексні рішення</a><a href="/partnership">Для монтажників</a>`)}${footerSection("Покупцям", `<a href="/delivery">Доставка</a><a href="/delivery#payment">Оплата</a><a href="/warranty">Гарантія</a><a href="/returns">Обмін і повернення</a><a href="/account">Особистий кабінет</a>`)}${footerSection("Компанія", `<a href="/about">Про нас</a><a href="/brands">Бренди</a><a href="/contact">Контакти та графік</a><a href="/partnership">Надіслати специфікацію</a><a href="/faq">Часті запитання</a>`)}</div>${footerContactsMarkup()}</div><div class="container footer__bottom"><span>© 2026 Торговий дім «Софіївка»</span><div class="footer__bottom-meta"><div class="footer__socials" aria-hidden="true"><span class="footer__social" title="Instagram"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="4"></rect><circle cx="12" cy="12" r="4"></circle><circle cx="17.5" cy="6.5" r="1"></circle></svg></span><span class="footer__social" title="Facebook"><svg viewBox="0 0 24 24"><path d="M14.5 8H17V4.5h-2.5C11.7 4.5 10 6.2 10 9v2H7v3.5h3V21h4v-6.5h3L17.5 11H14V9c0-.7.3-1 1-1Z"></path></svg></span><span class="footer__social" title="YouTube"><svg viewBox="0 0 24 24"><path d="M20.2 7.1c-.2-.9-.9-1.6-1.8-1.8C16.8 5 12 5 12 5s-4.8 0-6.4.3c-.9.2-1.6.9-1.8 1.8C3.5 8.7 3.5 12 3.5 12s0 3.3.3 4.9c.2.9.9 1.6 1.8 1.8 1.6.3 6.4.3 6.4.3s4.8 0 6.4-.3c.9-.2 1.6-.9 1.8-1.8.3-1.6.3-4.9.3-4.9s0-3.3-.3-4.9Z"></path><path class="footer__social-play" d="m10 15.5 5-3.5-5-3.5v7Z"></path></svg></span></div><span><a href="/privacy">Конфіденційність</a> · <a href="/terms">Умови</a></span></div></div></footer>`;
   }
 
@@ -1596,7 +1599,7 @@
     const sections = (window.sofievkaCatalog?.activeSections || []).filter(section => window.sofievkaCatalog.countForSection(section.id) > 0);
     const sectionLinks = sections.length
       ? sections.map(section => `<a href="${escapeHtml(window.sofievkaCatalog.sectionUrl(section.id))}">${escapeHtml(section.name)} <span>${window.sofievkaCatalog.countForSection(section.id)}</span></a>`).join("")
-      : `<a href="/catalog/heating">Опалення</a><a href="/catalog/water-supply">Водопостачання</a><a href="/catalog/water-treatment">Водопідготовка та очистка</a><a href="/catalog/sewerage">Каналізація та дренаж</a>`;
+      : ABOUT_SECTIONS.map(([slug, title]) => `<a href="/catalog/${slug}">${escapeHtml(title)}</a>`).join("");
     return `<section class="page-hero page-hero--light not-found"><div class="container"><p class="page-kicker">Помилка 404</p><h1>Сторінку не знайдено</h1><p class="page-hero__lead">Посилання могло застаріти або адресу введено з помилкою. Спробуйте пошук або оберіть розділ каталогу.</p><form class="search-page-form not-found__search" action="/search"><label for="not-found-query">Пошук по каталогу</label><div><input id="not-found-query" name="q" type="search" placeholder="Назва, бренд, модель або артикул"><button class="button button--primary" type="submit">Знайти</button></div></form></div></section><section class="page-section page-section--compact"><div class="container"><div class="page-heading"><h2>Популярні розділи</h2></div><div class="brand-categories not-found__sections">${sectionLinks}<a href="/brands">Бренди</a></div><div class="not-found__links"><a class="button button--primary" href="/">На головну</a><a class="text-link" href="/contact">Зв’язатися з нами →</a></div></div></section>`;
   }
 
@@ -1752,12 +1755,11 @@
   ];
   // Until the catalogue is there (the build's first paint) the sections come from this list.
   const ABOUT_SECTIONS = [
-    ["heating", "Опалення", "Котли, циркуляційні насоси, бойлери, гідравліка та автоматика"],
-    ["water-supply", "Водопостачання", "Свердловинні насоси, насосні станції, баки та автоматика"],
-    ["water-treatment", "Водопідготовка та очистка", "Фільтри, зворотний осмос, пом’якшення, картриджі та УФ"],
-    ["sewerage", "Каналізація та дренаж", "Дренажні, фекальні насоси та каналізаційні установки"],
-    ["smart-home", "Розумний будинок і автоматизація", "Sinum, освітлення, реле, датчики та клімат"],
-    ["climate", "Клімат", "Кондиціонери та туманоутворення"]
+    ["heating", "Опалення та котельні", "Котли, насоси, труби, фітинги, бойлери й автоматика"],
+    ["water-supply", "Водопостачання", "Насоси, труби, фітинги, крани, баки та автоматика"],
+    ["sewerage", "Каналізація", "Труби, фітинги, колодязі, насоси та водовідведення"],
+    ["water-treatment", "Водопідготовка", "Фільтри, зворотний осмос, пом’якшення, картриджі та УФ"],
+    ["irrigation", "Полив та зрошення", "Дощувачі, форсунки, автоматика та датчики"]
   ];
   function aboutSections() {
     const catalog = window.sofievkaCatalog;
@@ -1850,10 +1852,8 @@
       ["water-supply", "/assets/images/hero-water.webp", "Вода зі свердловини", "Стабільний тиск води в будинку від свердловини або колодязя.", ["Свердловинний чи поверхневий насос", "Гідроакумулятор і автоматика", "Запірна арматура", "Захист від сухого ходу"], "/catalog/water-supply", "До каталогу водопостачання"],
       ["water-treatment", "/assets/images/home-hero-ecosoft-water-v1.webp", "Чиста вода в домі", "Очищення від заліза, жорсткості й механічних домішок за результатами аналізу води.", ["Магістральні фільтри", "Пом’якшення та знезалізнення", "Зворотний осмос для питної води", "Картриджі й завантаження"], "/catalog/water-treatment", "До каталогу водопідготовки"],
       ["sewerage", "/assets/products/grundfos/97519841-main.webp", "Каналізація та дренаж", "Відведення стоків і ґрунтових вод там, де самопливом не вийде: підвал, котельня, санвузол нижче рівня каналізації.", ["Дренажні насоси", "Каналізаційні та фекальні насоси", "Каналізаційні установки", "Зворотні клапани й монтажні комплекти"], "/catalog/sewerage", "До каталогу каналізації", "co-photo--product"],
-      ["smart-home", "/assets/images/home-hero-termojet-automation-v1.jpg", "Розумний будинок", "Світло, опалення, ролети й датчики безпеки в одній системі керування.", ["Центральний блок і панелі керування", "Освітлення, вимикачі й димери", "Керування ролетами та жалюзі", "Датчики, захист від протікання й терморегуляція"], "/catalog/smart-home", "До каталогу розумного будинку"],
-      ["climate", "/assets/images/hero-climate.webp", "Клімат у приміщенні", "Охолодження й обігрів для квартири, будинку чи офісу.", ["Кондиціонери", "Вентиляція", "Монтажні комплекти", "Сервіс після запуску"], "/catalog/climate", "До каталогу клімату"]
     ];
-    return hero("Комплексні рішення", "Готові рішення", "Комплекти обладнання під конкретну задачу: котельня, вода зі свердловини, очищення води, каналізація, розумний будинок, клімат.")
+    return hero("Комплексні рішення", "Готові рішення", "Комплекти обладнання під конкретну задачу: котельня, вода зі свердловини, очищення води та каналізація.")
       + coSection(`<div class="co-solutions">${solutions.map(([id, src, title, text, items, href, label, photoClass = ""]) => `<article class="co-solution" id="${id}">${coPhoto(src, title, photoClass)}<div class="co-solution__body"><h2>${title}</h2><p>${text}</p>${coChecks(items)}<div class="co-actions"><a class="button button--secondary" href="${href}">${label}</a><a class="text-link" href="/contact#contact-form">Замовити підбір →</a></div></div></article>`).join("")}</div>`)
       + coSection(`${coHeading("Як ми збираємо комплект")}${coSteps([["Вихідні дані", "Надсилаєте площу, тип об’єкта, джерело води чи палива, фото або проєкт.", "Зрозуміла задача"], ["Підбір", "Узгоджуємо потужність, підключення й автоматику між собою.", "Склад комплекту"], ["Пропозиція", "Рахуємо кожну позицію й перевіряємо терміни постачання.", "Перелік із цінами й термінами"], ["Постачання", "Збираємо все одним замовленням і відправляємо на об’єкт.", "Комплект на об’єкті"]])}`, { white: true })
       + coCta("Не знайшли свій випадок?", "Опишіть об’єкт — запропонуємо комплект під нього.");
@@ -2055,7 +2055,11 @@
             return;
           }
         } else found = window.sofievkaCatalogSearch?.search(query) || { products: [], totalProducts: 0, categories: [], brands: [] };
-        if (!found.totalProducts) {
+        const selection = window.sofievkaCatalogUI;
+        const requests = selection?.selectionLinks?.(selection.selectionMatches(query)) || "";
+        if (!found.totalProducts && requests) {
+          root.innerHTML = `<p>Для цих позицій ціну й наявність уточнить менеджер. Виберіть, що вас цікавить.</p>${requests}`;
+        } else if (!found.totalProducts) {
           window.sofievkaSiteSettings?.trackEmptySearch?.();
           root.innerHTML = `<div class="empty-state search-empty"><h2>За запитом «${escapeHtml(query)}» нічого не знайдено</h2><p>Спробуйте пошук за артикулом або надішліть модель менеджеру для підбору аналога.</p><div class="search-empty__actions"><a class="button button--primary" href="/contact?intent=selection#contact-form">Попросити про підбір</a><a href="/catalog">До каталогу</a></div></div>`;
         } else {
@@ -2070,7 +2074,7 @@
             return "";
           };
           const renderProducts = () => {
-            root.innerHTML = `<div class="search-result-head"><div><h2>${productCountLabel(found.totalProducts)}</h2></div><a href="/catalog">Увесь каталог →</a></div>${related ? `<nav class="search-related" aria-label="Пов’язані категорії та бренди">${related}</nav>` : ""}<div class="catalog-products">${found.products.slice(0, visible).map(extendedProductCard).join("")}</div>${moreMarkup()}`;
+            root.innerHTML = `${requests}<div class="search-result-head"><div><h2>${productCountLabel(found.totalProducts)}</h2></div><a href="/catalog">Увесь каталог →</a></div>${related ? `<nav class="search-related" aria-label="Пов’язані категорії та бренди">${related}</nav>` : ""}<div class="catalog-products">${found.products.slice(0, visible).map(extendedProductCard).join("")}</div>${moreMarkup()}`;
             window.sofievkaCatalogUI?.trackProductImages(root);
             root.querySelector("[data-search-more]")?.addEventListener("click", () => { visible += 24; renderProducts(); });
           };

@@ -66,7 +66,7 @@ for (const [brandId, required] of Object.entries({
   hunter: ["irrigation-controllers", "irrigation-rotors", "irrigation-drip"],
   oxi: ["pellet-burners"],
   rehau: ["water-heating-pipes", "pipe-fittings", "underfloor-heating", "district-heating-pipes"],
-  tech: ["heating-controllers", "room-thermostats", "smart-home-hubs"],
+  tech: ["heating-controllers", "room-thermostats"],
   tekk: ["borehole-pumps", "pressure-boosting", "system-circulation-pumps"],
   tervix: ["leak-protection"],
   tweetop: ["water-heating-pipes", "pipe-fittings"],
@@ -75,10 +75,12 @@ for (const [brandId, required] of Object.entries({
   assert.ok(required.every(categoryId => publicCategoriesByBrand.get(brandId)?.includes(categoryId)), `${brandId} exposes its main product groups`);
 }
 for (const [brandId, excluded] of Object.entries({
+  baxi: ["air-conditioners"],
+  focus: ["misting-systems"],
   "general-fittings": ["pipe-installation-components"],
   hunter: ["irrigation-tools", "irrigation-installation"],
-  rehau: ["pipe-installation-components", "sewer-installation-components"],
-  tech: ["smart-accessories"],
+  rehau: ["pipe-installation-components", "sewer-installation-components", "geothermal-systems", "ventilation-ducts", "ventilation-components"],
+  tech: ["smart-accessories", "smart-sensors", "smart-shutters", "smart-climate", "smart-lighting", "smart-relays", "smart-home-hubs"],
   tekk: ["pump-accessories"],
   tweetop: ["pipe-installation-tools", "pipe-installation-components", "underfloor-heating"],
   valrom: ["sewer-installation-components"]

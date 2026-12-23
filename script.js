@@ -64,10 +64,10 @@ function storefrontCategoryGroups() {
     title: section.title,
     description: section.menuDescription || section.description,
     href: catalog.getCategoryPath(section.id),
-    items: catalog.availableCategories(section.id).map(category => ({
+    items: (window.sofievkaCatalogUI?.browseCategories(section.id) || catalog.availableCategories(section.id)).map(category => ({
       title: category.title,
       href: catalog.getCategoryPath(category.id),
-      count: catalog.countForCategory(category.id)
+      count: category.parentId === section.id ? catalog.countForCategory(category.id) : null
     }))
   }));
 }
@@ -139,7 +139,7 @@ function setupStorefrontCategories() {
     list.replaceChildren(...group.items.map(item => {
       const link = document.createElement("a");
       link.href = item.href;
-      link.textContent = `${item.title} (${item.count})`;
+      link.textContent = item.count == null ? item.title : `${item.title} (${item.count})`;
       return link;
     }));
     allLink.href = group.href;
@@ -344,11 +344,9 @@ let catalogProducts = Array.isArray(window.sofievkaCatalog?.catalogProducts)
 const searchItems = [
   { name: "Газові котли", meta: "Опалення", href: "/catalog/heating/heat-generation/gas-boilers" },
   { name: "Циркуляційні насоси", meta: "Опалення", href: "/catalog/heating/system-circulation" },
-  { name: "Водопідготовка та очистка", meta: "Фільтри та системи", href: "/catalog/water-treatment" },
-  { name: "Каналізація та дренаж", meta: "Труби, фітинги, насоси", href: "/catalog/sewerage" },
-  { name: "Полив і зрошення", meta: "Дощувачі та автоматика", href: "/catalog/irrigation" },
-  { name: "Розумний будинок", meta: "Автоматизація", href: "/catalog/smart-home" },
-  { name: "Кондиціонери", meta: "Клімат", href: "/catalog/climate" },
+  { name: "Водопідготовка", meta: "Фільтри та системи", href: "/catalog/water-treatment" },
+  { name: "Каналізація", meta: "Труби, фітинги, насоси", href: "/catalog/sewerage" },
+  { name: "Полив та зрошення", meta: "Дощувачі та автоматика", href: "/catalog/irrigation" },
   { name: "Монтаж і сервіс", meta: "Послуги", href: "/services" },
   { name: "Бренди", meta: "Виробники", href: "/brands" }
 ].concat(catalogProducts.map(product => ({
@@ -1215,6 +1213,12 @@ async function bannerTargetAvailable(link) {
   try {
     const url = new URL(link, window.location.origin);
     const path = decodeURIComponent(url.pathname);
+    if (path.startsWith("/catalog/")) {
+      await window.sofievkaCatalogDataReady;
+      const catalog = window.sofievkaCatalog;
+      const category = catalog?.resolveRoute?.(path, url.search)?.currentCategory;
+      if (category && catalog.countForCategory?.(category.id) === 0) return false;
+    }
     const product = path.match(/^\/product(?:\.html)?(?:\/([^/]+))?\/?$/i);
     if (!product) return !/^\/product(?:\.html)?\//i.test(path);
     const slug = product[1]?.toLowerCase();

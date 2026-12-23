@@ -11,6 +11,8 @@ import categoryEditorial from "../catalog/category-editorial.js";
 import { isPostSlug, renderPostPage } from "../lib/seo-post.mjs";
 import { escapeHtml, faqSchema, jsonForScript, organizationSchema, schemaMarkup, seoText as clean, SITE_NAME, snippetTitle } from "../lib/seo-meta.mjs";
 import { PUBLIC_BRAND_CATEGORY_SCOPES, PUBLIC_BRAND_IDS, PUBLIC_PRODUCT_IDS } from "../catalog/public-product-ids.mjs";
+import { isRehauAssembly } from "../catalog/rehau-storefront.mjs";
+import { sortStorefrontProducts } from "../catalog/storefront-order.mjs";
 
 export { escapeHtml };
 const REQUEST_TIMEOUT_MS = 4000;
@@ -256,7 +258,7 @@ export function renderCategory({ category, products = [], minimumPricing, total 
   const minimum = knownPrice(minimumPricing) ? priceLabel(minimumPricing) : null;
   const template = configuredTitle.includes("{min}") ? configuredTitle : (minimum && landing?.titleWithPrice) || configuredTitle || fallbackTitle;
   const title = snippetTitle(titleWithPrice(template, minimum, fallbackTitle));
-  const children = taxonomy.childrenOf(category.id);
+  const children = taxonomy.childrenOf(category.id).filter(child => !bootstrap.categoryCounts || Number(bootstrap.categoryCounts[child.id]) > 0);
   const count = bootstrap.categoryCounts ? Number(bootstrap.categoryCounts[category.id]) || 0 : total;
   const body = `<section class="ssr-page"><div class="container">${crumbsMarkup(crumbs)}
 <h1>${escapeHtml(heading)}</h1>
@@ -453,7 +455,7 @@ function publicPolicy(publicProductIds, publicBrandIds, publicBrandCategoryScope
     ids: ids || [],
     brands: brands || [],
     scopes: scopes || [],
-    allows: product => Boolean(product && (idSet.has(product.id)
+    allows: product => Boolean(product && !isRehauAssembly(product) && (idSet.has(product.id)
       || brandSet.has(product.brandId)
       || categoriesByBrand.get(product.brandId)?.has(product.primaryCategoryId)))
   };
@@ -631,7 +633,7 @@ export async function resolvePage({ kind, slug, id, path, postKind, legacyPath =
       const brands = requestedBrandIds(search);
       const matching = productsInCategory(visible.products, bootstrap.categories, category.id)
         .filter(item => !brands.length || brands.includes(item.brandId));
-      const products = matching.slice(0, LISTING_SIZE);
+      const products = sortStorefrontProducts(matching, { scopeCategory: category.id, brandIds: brands }).slice(0, LISTING_SIZE);
       const minimumPricing = matching.map(product => product.pricing).filter(pricing => Number(pricing?.amount) > 0).sort((left, right) => left.amount - right.amount)[0];
       return { page: renderCategory({ category, products, minimumPricing, total: matching.length, bootstrap: visible.bootstrap, origin, filtered }) };
     }
@@ -652,7 +654,8 @@ export async function resolvePage({ kind, slug, id, path, postKind, legacyPath =
     if (legacyPath) return { redirect: `/brands/${encodeURIComponent(brand.id)}${search}` };
     const visible = await visibleCatalog(rpc, bootstrap, allowedIds, allowedBrands, allowedScopes);
     if (visible) {
-      const products = visible.products.filter(product => product.brandId === brand.id).slice(0, LISTING_SIZE);
+      const matching = visible.products.filter(product => product.brandId === brand.id);
+      const products = sortStorefrontProducts(matching, { scopeBrand: brand.id }).slice(0, LISTING_SIZE);
       return { page: renderBrand({ brand, products, bootstrap: visible.bootstrap, origin, filtered }) };
     }
     const listing = await rpc("get_catalog_products", { scope_brand: brand.id, page_size: LISTING_SIZE });

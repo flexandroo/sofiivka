@@ -29,7 +29,9 @@ export async function createDatabase({ log = () => {} } = {}) {
     alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
   `);
   for (const file of fs.readdirSync(MIGRATIONS_DIR).filter(name => name.endsWith(".sql") && !SKIP.has(name)).sort()) {
-    const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, file), "utf8");
+    // Match the deployed SQL even when Git checks out CRLF on Windows. Some
+    // migrations match multi-line fragments returned by pg_get_functiondef.
+    const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, file), "utf8").replace(/\r\n/g, "\n");
     try {
       await db.exec(sql);
       log(`applied ${file}`);

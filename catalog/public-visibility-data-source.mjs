@@ -1,4 +1,6 @@
 import { CatalogDataSource, normalizeScopedQuery } from "./data-source.mjs";
+import { isRehauAssembly } from "./rehau-storefront.mjs";
+import { sortStorefrontProducts } from "./storefront-order.mjs";
 
 const EMPTY_PRODUCTS = Object.freeze([]);
 const MAX_PUBLIC_PRODUCTS = 96;
@@ -72,6 +74,7 @@ export class PublicVisibilityCatalogDataSource extends CatalogDataSource {
       products = products.filter(product => requested.has(product.id));
     }
     if (normalized.sort !== "default") products.sort(priceComparator(normalized.sort));
+    else sortStorefrontProducts(products, normalized);
     const total = products.length;
     const start = (normalized.page - 1) * normalized.pageSize;
     return Object.freeze({
@@ -173,7 +176,7 @@ export class PublicVisibilityCatalogDataSource extends CatalogDataSource {
   }
 
   #isAllowed(product) {
-    return Boolean(product && (this.#idSet.has(product.id)
+    return Boolean(product && !isRehauAssembly(product) && (this.#idSet.has(product.id)
       || this.#brandIdSet.has(product.brandId)
       || this.#categoriesByBrand.get(product.brandId)?.has(product.primaryCategoryId)));
   }

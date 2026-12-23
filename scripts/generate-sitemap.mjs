@@ -3,6 +3,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { productPath, publicCatalogRpc, readPublicCatalog } from "../lib/catalog-seo-source.mjs";
+import { isRehauAssembly } from "../catalog/rehau-storefront.mjs";
 
 // Pages that must stay out of search: private, per-visitor or result pages and page templates.
 export const SITEMAP_EXCLUDED_PAGES = Object.freeze(new Set([
@@ -185,9 +186,9 @@ function applyPublicVisibilityPolicy(catalog, publicProductIds, publicBrandIds, 
   const allowedProducts = new Set(publicProductIds || []);
   const allowedBrands = new Set(publicBrandIds || []);
   const categoriesByBrand = new Map((publicBrandCategoryScopes || []).map(scope => [scope.brandId, new Set(scope.categoryIds)]));
-  const products = (catalog.products || []).filter(product => allowedProducts.has(product.id)
+  const products = (catalog.products || []).filter(product => !isRehauAssembly(product) && (allowedProducts.has(product.id)
     || allowedBrands.has(product.brandId)
-    || categoriesByBrand.get(product.brandId)?.has(product.primaryCategoryId));
+    || categoriesByBrand.get(product.brandId)?.has(product.primaryCategoryId)));
   const categoryCounts = {};
   const byId = new Map((catalog.categories || []).map(category => [category.id, category]));
   for (const product of products) {
@@ -252,7 +253,7 @@ export async function writeSeoFiles({ root, outputDirectory, config, env = proce
         publicProductIds,
         publicBrandIds,
         publicBrandCategoryScopes,
-        mapProduct: ({ id, slug, primaryCategoryId, brandId, updatedAt, publishedAt }) => ({ id, slug, primaryCategoryId, brandId, updatedAt, publishedAt })
+        mapProduct: ({ id, slug, title, primaryCategoryId, brandId, updatedAt, publishedAt }) => ({ id, slug, title, primaryCategoryId, brandId, updatedAt, publishedAt })
       });
       catalogSource = "supabase";
     } catch (error) {
