@@ -12,7 +12,7 @@ const PLACEMENTS = Object.freeze({
   },
   promo: {
     kicker: "ПЛИТКИ", title: "Плитки праворуч від банера", add: "Додати плитку", newTitle: "Нова плитка",
-    note: "Сайт показує дві перші активні плитки. Якщо активних немає, лишаються стандартні плитки."
+    note: "Сайт бере перші дві активні плитки й пропускає повторні посилання та приховані товари. Вільні місця заповнює стандартними плитками."
   }
 });
 const LAYOUTS = Object.freeze({
@@ -72,8 +72,10 @@ function editorDialog(canEdit) {
           <label class="admin-field" data-promo-only><span>Вигляд плитки</span><select name="layout">
             ${Object.entries(LAYOUTS).map(([value, item]) => `<option value="${value}">${escape(item.label)}</option>`).join("")}</select></label>
           ${urlField("imageUrl", "Зображення", { required: true, upload: canEdit, hint: URL_HINT })}
-          <div class="admin-field admin-banner-preview" aria-hidden="true"><span>Попередній перегляд</span><div data-banner-preview></div></div>
-          ${urlField("mobileImageUrl", "Зображення для телефона", { upload: canEdit, hint: "Необов’язково. Порожнє поле: те саме зображення." })}
+          ${urlField("mobileImageUrl", "Зображення для телефона", { upload: canEdit, hint: "Для екранів до 640 пікселів. Якщо поле порожнє, використаємо основне фото." })}
+          <div class="admin-field admin-field--full admin-banner-preview">
+            <span>Кадрування фото</span><div data-banner-preview></div>
+          </div>
           ${textField("imageFocus", "Фокус фото по горизонталі, %", "number", { hint: "0 — тримати в кадрі лівий край, 100 — правий, 50 — центр." })}
           ${textField("imageAlt", "Опис зображення", "text", { maxLength: 200, full: true, hint: "Для незрячих і пошуковиків. Порожнє поле: фото декоративне." })}
           ${urlField("logoUrl", "Логотип бренду", { upload: canEdit, hint: "Необов’язково. Показується над заголовком слайда.", heroOnly: true })}
@@ -209,11 +211,24 @@ function bindBanners(container, api, initial) {
   };
   const syncPreview = () => {
     const url = field("imageUrl").value.trim();
-    preview.replaceChildren(url ? thumb(url, field("layout").value, "admin-banner-preview__image") : element("span", { className: "admin-muted" }, "Додайте зображення."));
-    const image = preview.querySelector("img");
-    if (image && field("layout").value === "cover") image.style.objectPosition = `${clampFocus(field("imageFocus").value)}% center`;
+    const mobile = field("mobileImageUrl").value.trim();
+    const layout = field("layout").value;
+    preview.dataset.placement = field("placement").value;
+    const frame = (src, label) => {
+      const image = thumb(src, layout, "admin-banner-preview__image");
+      if (layout === "cover") image.style.objectPosition = `${clampFocus(field("imageFocus").value)}% center`;
+      return element("div", {}, element("small", {}, label), image);
+    };
+    if (!url && !mobile) {
+      preview.replaceChildren(element("span", { className: "admin-muted" }, "Додайте зображення."));
+      return;
+    }
+    preview.replaceChildren(
+      frame(url, "Комп’ютер"),
+      frame(mobile || url, mobile ? "Телефон" : "Телефон · основне фото")
+    );
   };
-  form.addEventListener("input", event => { if (["imageUrl", "imageFocus"].includes(event.target.name)) syncPreview(); });
+  form.addEventListener("input", event => { if (["imageUrl", "mobileImageUrl", "imageFocus"].includes(event.target.name)) syncPreview(); });
   form.addEventListener("change", event => { if (["placement", "layout"].includes(event.target.name)) syncPlacement(); });
 
   function openEditor(banner, placement = banner?.placement || "hero") {

@@ -3343,16 +3343,21 @@ a.admin-user:hover strong { text-decoration: underline; }
 .admin-banner-dialog .admin-field textarea { min-height: 64px; }
 .admin-banner-url { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
 .admin-banner-url .admin-button { min-height: 44px; }
-.admin-banner-preview > div { display: flex; align-items: center; min-height: 96px; }
+.admin-banner-preview > div { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 20px; }
+.admin-banner-preview [data-banner-preview] > div { display: grid; gap: 4px; min-width: 0; }
 .admin-banner-preview__image {
   display: block;
-  width: 100%;
-  max-width: 260px;
-  height: 140px;
+  width: 210px;
+  max-width: 100%;
+  height: auto;
+  aspect-ratio: 630 / 506;
   border: 1px solid var(--divider);
   border-radius: var(--radius-control);
   object-fit: cover;
 }
+.admin-banner-preview [data-placement="hero"] > div:last-child .admin-banner-preview__image { width: 172px; aspect-ratio: 390 / 380; }
+.admin-banner-preview [data-placement="promo"] .admin-banner-preview__image { aspect-ratio: 328 / 248; }
+.admin-banner-preview [data-placement="promo"] > div:last-child .admin-banner-preview__image { aspect-ratio: 390 / 214; }
 .admin-banner-preview__image.is-contained { padding: 6px; background: var(--surface); object-fit: contain; }
 .admin-banner-dialog__actions [data-banner-delete] { margin-right: auto; }
 

@@ -87,4 +87,46 @@ for (const bad of ["javascript:alert(1)", "//evil.example/x", "http://example.co
   assert.equal(guard(bad), "", `refuses ${bad}`);
 }
 
+// Exercise the same data path as a cached and then refreshed homepage, including
+// brand-scoped visibility with an empty explicit allowlist.
+const origin = "https://example.com";
+const window = { location: { origin }, SOFIEVKA_CATALOG_CONFIG: { publicProductIds: [], publicBrandIds: ["ecosoft"] } };
+const link = "/product/filtr-zvorotnoho-osmosu-ecosoft-standard-z-mineralizatorom";
+const tile = (title, linkUrl) => ({ title, linkUrl, imageUrl: "assets/photo.webp" });
+const water = tile("Ecosoft", link);
+const climate = tile("Клімат", "/catalog/climate");
+const service = tile("Сервіс", "/service-center");
+window.sofievkaCatalogScopedDataSource = {
+  getProductBySlug: async slug => slug === link.split("/").at(-1) ? { product: { slug } } : null,
+  getProductById: async id => id === "MO650MECOSTD" ? { product: { id } } : null
+};
+function node(banner) {
+  return { title: banner.title, cloneNode: () => node(banner), querySelector: () => ({ href: new URL(banner.linkUrl, origin).href }) };
+}
+const stacks = [0, 1].map(() => ({ replaceChildren(...tiles) { this.tiles = tiles; } }));
+const originals = [[node(tile("Вода", "/catalog/water-treatment"))], [node(climate), node(service)]];
+const code = renderer.split("// The banners do not wait")[0];
+const ui = { window, URL, showPromo() {} };
+vm.runInNewContext(code, ui);
+ui.buildPromoTile = node;
+const titles = () => stacks.map(stack => stack.tiles.map(item => item.title));
+async function render(tiles) {
+  ui.renderHomepagePromos(await ui.publicBanners(tiles, 2), stacks, originals);
+  return titles();
+}
+assert.deepEqual(await render([water, climate]), [["Ecosoft"], ["Клімат"]]);
+assert.deepEqual(await render([tile("Архів", "/product/hidden"), climate]), [["Клімат"], ["Сервіс"]]);
+assert.deepEqual(await render([climate, climate]), [["Клімат"], ["Сервіс"]]);
+assert.deepEqual(await render([water]), [["Ecosoft"], ["Клімат"]]);
+assert.deepEqual(await render([]), [["Вода"], ["Клімат", "Сервіс"]]);
+assert.equal(await ui.bannerTargetAvailable("/product?id=MO650MECOSTD"), true);
+assert.equal(await ui.bannerTargetAvailable(origin + "/product/hidden?utm_source=test"), false);
+assert.equal(await ui.bannerTargetAvailable("/product?id=hidden"), false);
+assert.equal(await ui.bannerTargetAvailable("/product/%"), false);
+assert.equal((await ui.publicBanners([tile("bad", "javascript:test")], 1)).length, 0);
+window.sofievkaCatalogScopedDataSource.getProductBySlug = async () => { throw new Error("offline"); };
+assert.deepEqual(await render([water, climate]), [["Клімат"], ["Сервіс"]]);
+assert.match(view, /frame\(mobile \|\| url/);
+assert.match(view, /"imageUrl", "mobileImageUrl", "imageFocus"/);
+
 console.log(JSON.stringify({ status: "ok", suite: "banners-qa" }));

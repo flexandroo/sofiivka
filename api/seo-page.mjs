@@ -356,16 +356,33 @@ export function applyToShell(shell, page) {
     .replace(/<div data-page-root data-page-frame>([\s\S]*?)<!--first-paint-->(?:<!--catalog-index-->[\s\S]*?<!--\/catalog-index-->)?/, (match, frame) => `<div data-page-root data-prerendered data-page-frame>${frame}${page.body}`);
 }
 
+// Only the public read RPCs and the static frame used by this renderer are safe
+// to repeat. Bound the second attempt and keep explicit 4xx and 5xx responses intact.
+async function readPageResource(label, read) {
+  try {
+    return await read(AbortSignal.timeout(REQUEST_TIMEOUT_MS));
+  } catch (error) {
+    if (error?.name !== "TimeoutError" && !(error instanceof TypeError && error.cause?.code)) throw error;
+    try {
+      return await read(AbortSignal.timeout(2500));
+    } catch (second) {
+      throw new Error(`${label}: ${second.message} after retry`, { cause: second });
+    }
+  }
+}
+
 function createCatalogApi({ url, key, fetchImpl }) {
-  return async function rpc(name, body = {}) {
-    const response = await fetchImpl(`${url}/rest/v1/rpc/${name}`, {
-      method: "POST",
-      headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+  return function rpc(name, body = {}) {
+    return readPageResource(name, async signal => {
+      const response = await fetchImpl(`${url}/rest/v1/rpc/${name}`, {
+        method: "POST",
+        headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        signal
+      });
+      if (!response.ok) throw new Error(`${name}: HTTP ${response.status}`);
+      return response.json();
     });
-    if (!response.ok) throw new Error(`${name}: HTTP ${response.status}`);
-    return response.json();
   };
 }
 
@@ -516,10 +533,12 @@ function productsInCategory(products, categories, categoryId) {
 async function loadShell(path, requestOrigin, fetchImpl, now) {
   const cached = memory.shells.get(path);
   if (cached && now - cached.at < SHELL_TTL_MS) return cached.html;
-  const response = await fetchImpl(`${requestOrigin}${path}`, { redirect: "follow", signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
-  // 404.html is itself served with 404.
-  if (!response.ok && path !== "/404.html") throw new Error(`${path}: HTTP ${response.status}`);
-  const html = await response.text();
+  const html = await readPageResource(path, async signal => {
+    const response = await fetchImpl(`${requestOrigin}${path}`, { redirect: "follow", signal });
+    // 404.html is itself served with 404.
+    if (!response.ok && path !== "/404.html") throw new Error(`${path}: HTTP ${response.status}`);
+    return response.text();
+  });
   // An empty root or an unfilled frame proves this is the static shell, not a page this function already rendered.
   if (!html.includes("<div data-page-root></div>") && !html.includes("<div data-page-root data-page-frame>")) throw new Error(`${path}: not an empty page shell`);
   memory.shells.set(path, { html, at: now });

@@ -242,10 +242,11 @@ assert.match(html, /id="schema-organization"/);
 assert.equal([...applyToShell(html, page).matchAll(/id="schema-product"/g)].length, 1);
 
 // HTTP behaviour of the handler.
-async function request(query, { apiFails = false, url = "/api/seo-page", foundProduct = null } = {}) {
+async function request(query, { apiFails = false, url = "/api/seo-page", foundProduct = null, onRead } = {}) {
   resetMemory();
-  const fetchImpl = async target => {
+  const fetchImpl = async (target, options) => {
     const address = String(target);
+    onRead?.(address, options);
     if (address.includes("/rest/v1/rpc/")) {
       if (apiFails) return new Response("down", { status: 500 });
       const name = address.split("/").pop();
@@ -283,6 +284,31 @@ assert.equal(failed.status, 503, "a temporary API failure is retryable");
 assert.equal(failed.headers["cache-control"], "no-store");
 assert.equal(failed.headers["retry-after"], "60");
 assert.match(failed.body, /<div data-page-root><\/div>/, "an API failure serves the plain shell");
+
+for (const path of ["/catalog", "/get_catalog_bootstrap", "/get_catalog_products"]) {
+  const signals = [];
+  const recovered = await request({ kind: "catalog", path: "heating/boilers" }, {
+    onRead: (address, options) => {
+      if (!address.endsWith(path)) return;
+      signals.push(options.signal);
+      if (signals.length === 1) throw new DOMException("timeout", "TimeoutError");
+    }
+  });
+  assert.equal(recovered.status, 200, path);
+  assert.match(recovered.body, /<h1>Котли<\/h1>/);
+  assert.ok(signals.length >= 2 && signals[0] !== signals[1], path);
+}
+let timeouts = 0;
+const timedOut = await request({ kind: "catalog", path: "heating/boilers" }, {
+  onRead: address => {
+    if (!address.endsWith("/get_catalog_bootstrap")) return;
+    timeouts += 1;
+    throw new DOMException("timeout", "TimeoutError");
+  }
+});
+assert.equal(timeouts, 2);
+assert.equal(timedOut.status, 503);
+assert.equal(timedOut.headers["cache-control"], "no-store");
 
 const category = await request({ kind: "catalog", path: "heating/boilers" });
 assert.equal(category.status, 200);

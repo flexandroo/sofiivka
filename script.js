@@ -1216,11 +1216,36 @@ function bannerSafeUrl(value) {
   return "";
 }
 
-function bannerPublicUrl(value) {
-  const url = bannerSafeUrl(value);
-  const visibilityPolicyEnabled = Array.isArray(window.SOFIEVKA_CATALOG_CONFIG?.publicProductIds);
-  if (visibilityPolicyEnabled && /^\/product(?:\/|\?|$)/i.test(url)) return "";
-  return url;
+// Use the same scoped lookup as a product page. A selection may include whole brands
+// and subcategories even when the explicit list of product IDs is empty.
+async function bannerTargetAvailable(link) {
+  try {
+    const url = new URL(link, window.location.origin);
+    const path = decodeURIComponent(url.pathname);
+    const product = path.match(/^\/product(?:\.html)?(?:\/([^/]+))?\/?$/i);
+    if (!product) return !/^\/product(?:\.html)?\//i.test(path);
+    const slug = product[1]?.toLowerCase();
+    const id = url.searchParams.get("id")?.trim();
+    if (!slug && !id) return false;
+    await window.sofievkaCatalogDataReady;
+    const source = window.sofievkaCatalogScopedDataSource;
+    if (source) {
+      const result = slug ? await source.getProductBySlug(slug) : await source.getProductById(id);
+      return Boolean(result?.product);
+    }
+    // Local builds can supply the full public snapshot instead of a query interface.
+    const snapshot = window.sofievkaCatalogSnapshot;
+    return Boolean(snapshot?.products?.some(item => slug ? item.slug === slug : item.id === id));
+  } catch {
+    return false;
+  }
+}
+
+async function publicBanners(entries, limit) {
+  const candidates = entries.slice(0, limit).filter(banner => banner && typeof banner.title === "string"
+    && banner.title.trim() && bannerSafeUrl(banner.imageUrl) && bannerSafeUrl(banner.linkUrl));
+  const available = await Promise.all(candidates.map(banner => bannerTargetAvailable(bannerSafeUrl(banner.linkUrl))));
+  return candidates.filter((_, index) => available[index]);
 }
 
 function bannerElement(tag, className, text) {
@@ -1268,7 +1293,7 @@ function buildHeroSlide(banner, index, total) {
   slide.dataset.slide = "";
   slide.setAttribute("aria-label", `Слайд ${index + 1} з ${total}`);
   const link = bannerElement("a", "storefront-slide__link");
-  link.href = bannerPublicUrl(banner.linkUrl) || "/catalog";
+  link.href = bannerSafeUrl(banner.linkUrl) || "/catalog";
   const content = bannerElement("div", "storefront-slide__content");
   const logo = bannerSafeUrl(banner.logoUrl);
   if (logo) {
@@ -1308,7 +1333,7 @@ function buildPromoTile(banner) {
   copy.append(bannerElement("h2", "", banner.title));
   if (banner.text) copy.append(bannerElement("p", "", banner.text));
   const link = bannerElement("a", "button button--primary storefront-promo__action");
-  link.href = bannerPublicUrl(banner.linkUrl) || "/catalog";
+  link.href = bannerSafeUrl(banner.linkUrl) || "/catalog";
   link.append(...bannerButtonContent(banner.buttonLabel || "Детальніше"));
   // The tiles sit on the first screen next to the slider, so their images load right away.
   const image = bannerImage(banner, "", { focus: !product, lazy: false });
@@ -1316,21 +1341,12 @@ function buildPromoTile(banner) {
   return tile;
 }
 
-function isValidBanner(banner) {
-  return Boolean(banner && typeof banner === "object" && typeof banner.title === "string" && banner.title.trim()
-    && bannerSafeUrl(banner.imageUrl) && bannerPublicUrl(banner.linkUrl));
-}
-
-function applyHomepageBanners(data) {
-  const hero = (Array.isArray(data?.hero) ? data.hero : []).filter(isValidBanner).slice(0, 8);
-  const promo = (Array.isArray(data?.promo) ? data.promo : []).filter(isValidBanner).slice(0, 6);
+function renderHomepageHero(hero, original) {
   const slider = document.querySelector("[data-slider]");
-  if (slider && hero.length) {
-    // A fresh copy of the section drops the old listeners; setupHeroSlider binds the new one.
-    const wasReady = slider.dataset.sliderReady === "true";
-    const fresh = slider.cloneNode(true);
-    delete fresh.dataset.sliderReady;
-    fresh.classList.remove("is-paused");
+  if (!slider) return;
+  const wasReady = slider.dataset.sliderReady === "true";
+  const fresh = original.cloneNode(true);
+  if (hero.length) {
     const track = fresh.querySelector("[data-slider-track]");
     const dots = fresh.querySelector(".storefront-showcase__dots");
     const footer = fresh.querySelector(".storefront-showcase__footer");
@@ -1348,27 +1364,52 @@ function applyHomepageBanners(data) {
     }));
     if (footer) footer.style.display = hero.length > 1 ? "" : "none";
     fresh.dataset.sliderAutoplay = hero.length > 1 ? "true" : "false";
-    const liveRegion = fresh.querySelector("[data-slide-live]");
-    if (liveRegion) liveRegion.textContent = "";
-    slider.replaceWith(fresh);
-    if (wasReady) setupHeroSlider();
   }
-  // Promo banners fill the two places in turn (1st, 3rd, 5th → top; 2nd, 4th, 6th → bottom) and take the first
-  // tiles there; the built-in tiles after them stay in the rotation.
-  const stacks = [...document.querySelectorAll("[data-promo-stack]")];
-  if (stacks.length && promo.length) {
-    stacks.forEach((stack, place) => {
-      const own = promo.filter((banner, index) => index % stacks.length === place).map(buildPromoTile);
-      if (!own.length) return;
-      const tiles = [...stack.querySelectorAll(":scope > .storefront-promo")];
-      stack.replaceChildren(...own, ...tiles.slice(own.length));
-      showPromo(stack, 0);
-    });
-  }
+  slider.replaceWith(fresh);
+  if (wasReady) setupHeroSlider();
+}
+
+// The admin supplies two visible slots. Never rotate unrelated placeholders through
+// an active campaign. If only one survives, use a different built-in as its neighbour.
+function renderHomepagePromos(promo, stacks, originals) {
+  const used = new Set();
+  const distinct = promo.filter(banner => {
+    const path = new URL(banner.linkUrl, window.location.origin).href;
+    if (used.has(path)) return false;
+    used.add(path);
+    return true;
+  });
+  stacks.forEach((stack, place) => {
+    const banner = distinct[place];
+    if (banner) {
+      stack.replaceChildren(buildPromoTile(banner));
+    } else {
+      const defaults = originals[place].filter(tile => !used.has(tile.querySelector("a").href));
+      const tiles = distinct.length ? defaults.slice(0, 1) : defaults;
+      stack.replaceChildren(...tiles.map(tile => tile.cloneNode(true)));
+    }
+    showPromo(stack, 0);
+  });
 }
 
 function setupHomepageBanners() {
-  if (!document.querySelector("[data-slider]")) return;
+  const slider = document.querySelector("[data-slider]");
+  if (!slider) return;
+  const original = slider.cloneNode(true);
+  const stacks = [...document.querySelectorAll("[data-promo-stack]")];
+  const originals = stacks.map(stack => [...stack.querySelectorAll(":scope > .storefront-promo")]);
+  let revision = 0;
+  function applyHomepageBanners(data) {
+    if (!Array.isArray(data?.hero) || !Array.isArray(data?.promo)) return;
+    // Slow checks from a previous visit cannot overwrite newer (including empty) settings.
+    const current = ++revision;
+    publicBanners(data.hero, 8).then(hero => {
+      if (current === revision && (hero.length || current > 1)) renderHomepageHero(hero, original);
+    });
+    publicBanners(data.promo, stacks.length).then(promo => {
+      if (current === revision && (promo.length || current > 1)) renderHomepagePromos(promo, stacks, originals);
+    });
+  }
   let cached = null;
   try { cached = window.localStorage.getItem(HOMEPAGE_BANNERS_CACHE); } catch { /* storage blocked */ }
   if (cached) {
