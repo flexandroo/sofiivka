@@ -1118,10 +1118,16 @@
 
   // EAN/GTIN from the manufacturer data (Grundfos lists «EAN номер»): 8, 12, 13 or 14 digits.
   function productGtin(product) {
-    const rows = [...(product.unmappedAttributes || []), ...(product.sourceAttributes || [])];
-    const value = product.ean || product.gtin || rows.find(item => /^(ean|gtin|штрих)/i.test(String(item?.label || "").trim()))?.value;
-    const digits = String(value || "").replace(/\D/g, "");
-    return [8, 12, 13, 14].includes(digits.length) ? digits : "";
+    const rows = [...(product?.unmappedAttributes || []), ...(product?.sourceAttributes || [])];
+    const codes = [product?.ean, product?.gtin, product?.normalizedAttributes?.gtin, product?.normalizedAttributes?.ean,
+      ...rows.filter(item => /^(ean|gtin|штрих)/i.test(String(item?.label || "").trim())).map(item => item.value)];
+    for (const value of codes) {
+      const digits = String(value ?? "").trim().replace(/[\s-]/g, "");
+      if (!/^(?:\d{8}|\d{12,14})$/.test(digits) || /^0+$/.test(digits)) continue;
+      const sum = [...digits].reverse().reduce((n, d, i) => n + Number(d) * (i % 2 ? 3 : 1), 0);
+      if (sum % 10 === 0) return digits;
+    }
+    return "";
   }
 
   // Search results show about 60 characters of a title: the generic tail goes first, the shop name stays.

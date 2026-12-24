@@ -328,6 +328,23 @@ async function addPublicIndexContent({ catalog, posts, settings }) {
 
 const seo = await writeSeoFiles({ root, outputDirectory, config, onPublicPaths: skipPrerender ? undefined : addPublicIndexContent });
 
+// Mirror final, already escaped Open Graph values after CMS overrides.
+for (const entry of await fs.readdir(outputDirectory, { withFileTypes: true })) {
+  if (!entry.isFile() || !entry.name.endsWith(".html")) continue;
+  const file = path.join(outputDirectory, entry.name);
+  const html = await fs.readFile(file, "utf8");
+  const updated = html.replace(/<head\b[^>]*>[\s\S]*?<\/head>/i, head => {
+    for (const [, field, content] of head.matchAll(/<meta property="og:(title|description|image)" content="([^"]*)">/gi)) {
+      const name = "twitter:" + field;
+      const tag = '<meta name="' + name + '" content="' + content + '">';
+      const existing = new RegExp('<meta name="' + name + '" content="[^"]*">', "ig");
+      head = head.replace(existing, "").replace(/<\/head>/i, () => tag + "</head>");
+    }
+    return head;
+  });
+  if (updated !== html) await fs.writeFile(file, updated, "utf8");
+}
+
 const manifest = {
   version: "sofievka-controlled-cutover-v1",
   source,

@@ -9,12 +9,12 @@ import legacyCatalogRouting from "../catalog/routing.js";
 import sourceMappings from "../catalog/source-mappings.js";
 import categoryEditorial from "../catalog/category-editorial.js";
 import { isPostSlug, renderPostPage } from "../lib/seo-post.mjs";
-import { escapeHtml, faqSchema, jsonForScript, organizationSchema, schemaMarkup, seoText as clean, SITE_NAME, snippetTitle } from "../lib/seo-meta.mjs";
+import { catalogProductTitle, escapeHtml, faqSchema, jsonForScript, organizationSchema, productGtin, schemaMarkup, seoText as clean, SITE_NAME, snippetTitle } from "../lib/seo-meta.mjs";
 import { PUBLIC_BRAND_CATEGORY_SCOPES, PUBLIC_BRAND_IDS, PUBLIC_PRODUCT_IDS } from "../catalog/public-product-ids.mjs";
 import { isRehauAssembly } from "../catalog/rehau-storefront.mjs";
 import { sortStorefrontProducts } from "../catalog/storefront-order.mjs";
 
-export { escapeHtml };
+export { escapeHtml, productGtin };
 const REQUEST_TIMEOUT_MS = 4000;
 const BOOTSTRAP_TTL_MS = 5 * 60 * 1000;
 const SHELL_TTL_MS = 5 * 60 * 1000;
@@ -160,13 +160,6 @@ export function shortSeoTitle(title) {
   return text;
 }
 
-export function productGtin(product) {
-  const rows = [...(product?.unmappedAttributes || []), ...(product?.sourceAttributes || [])];
-  const value = product?.ean || product?.gtin || rows.find(item => /^(ean|gtin|штрих)/i.test(String(item?.label || "").trim()))?.value;
-  const digits = String(value || "").replace(/\D/g, "");
-  return [8, 12, 13, 14].includes(digits.length) ? digits : "";
-}
-
 export function renderProduct({ product, relatedProducts = [], bootstrap, origin }) {
   const taxonomy = createTaxonomy(bootstrap.categories);
   const brand = (bootstrap.brands || []).find(item => item.id === product.brandId);
@@ -175,10 +168,18 @@ export function renderProduct({ product, relatedProducts = [], bootstrap, origin
   const url = absolute(path, origin);
   const pricing = product.pricing || {};
   const price = knownPrice(pricing);
-  const fallbackTitle = `${clean(product.title)} | ${SITE_NAME}`;
-  const title = snippetTitle(shortSeoTitle(titleWithPrice(clean(product.seo?.title) || fallbackTitle, price && priceLabel(pricing), fallbackTitle)), clean(product.model) || displaySku(product));
-  const description = clean(product.seo?.description || product.shortDescription || product.description || product.title, 160);
   const sku = displaySku(product);
+  const label = price && pricing.currency === "UAH" ? priceLabel(pricing) : null;
+  const title = catalogProductTitle({ name: product.title, configured: shortSeoTitle(clean(product.seo?.title)),
+    model: clean(product.model), sku, price: label });
+  const summary = clean(product.seo?.description || product.shortDescription || product.description || product.title);
+  const details = [summary];
+  if (summary.length < 120 && (!product.seo?.description || (sku && summary.includes(sku)))) {
+    if (sku && !summary.includes(sku)) details.push("Артикул " + sku + ".");
+    if (label && !/грн|₴/.test(summary)) details.push("Ціна " + label + ".");
+    if (category?.title && !summary.toLowerCase().includes(category.title.toLowerCase())) details.push("Розділ «" + category.title + "».");
+  }
+  const description = clean(details.join(" "), 160);
   const gtin = productGtin(product);
   const images = (product.images || []).map(image => absolute(typeof image === "string" ? image : image?.url || image?.src, origin)).filter(Boolean);
   const status = product.inventory?.status;
@@ -252,11 +253,11 @@ export function renderCategory({ category, products = [], minimumPricing, total 
   const heading = clean(category.title || category.name);
   const landing = categoryEditorial.landings[category.id];
   const intro = landing?.intro || clean(category.description || category.seo?.description);
-  const description = clean(category.seo?.description || intro || heading, 160);
-  const fallbackTitle = `${heading} | ${SITE_NAME}`;
+  const description = clean(landing?.description || category.seo?.description || intro || heading, 160);
+  const fallbackTitle = landing?.title || `${heading} | ${SITE_NAME}`;
   const configuredTitle = clean(category.seo?.title || category.metaTitle);
   const minimum = knownPrice(minimumPricing) ? priceLabel(minimumPricing) : null;
-  const template = configuredTitle.includes("{min}") ? configuredTitle : (minimum && landing?.titleWithPrice) || configuredTitle || fallbackTitle;
+  const template = configuredTitle.includes("{min}") ? configuredTitle : (minimum && landing?.titleWithPrice) || landing?.title || configuredTitle || fallbackTitle;
   const title = snippetTitle(titleWithPrice(template, minimum, fallbackTitle));
   const children = taxonomy.childrenOf(category.id).filter(child => !bootstrap.categoryCounts || Number(bootstrap.categoryCounts[child.id]) > 0);
   const count = bootstrap.categoryCounts ? Number(bootstrap.categoryCounts[category.id]) || 0 : total;
@@ -331,6 +332,9 @@ export function applyToShell(shell, page) {
     tag("property", "og:image", image),
     ...(imageSize ? [tag("property", "og:image:width", imageSize.width), tag("property", "og:image:height", imageSize.height)] : []),
     tag("name", "twitter:card", image ? "summary_large_image" : "summary"),
+    tag("name", "twitter:title", page.title),
+    tag("name", "twitter:description", page.description),
+    tag("name", "twitter:image", image),
     schemaMarkup("schema-organization", organizationSchema(new URL(page.canonical).origin)),
     ...Object.entries(page.schemas).map(([id, data]) => schemaMarkup(id, data)),
     ...(page.postData ? [`<script type="application/json" id="ssr-post-data">${jsonForScript(page.postData)}</script>`] : []),

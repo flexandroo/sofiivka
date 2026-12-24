@@ -132,8 +132,9 @@ if (sections[0]) {
 
 // Products: one with a price, one on request.
 const priced = firstPage.products.find(product => rank(product) === 0);
-const onRequestList = await rpc("get_catalog_products", { scope_brand: "focus", page_size: 1 });
-for (const product of [priced, onRequestList.products?.[0]].filter(Boolean)) {
+const focus = await rpc("get_catalog_products", { scope_brand: "focus", page_size: 200 });
+const onRequest = focus.products?.find(product => rank(product) === 1);
+for (const product of [priced, onRequest].filter(Boolean)) {
   const path = productPath(product);
   const result = await page(path);
   if (!check(result.status === 200, `${path}: expected 200, got ${result.status}`)) continue;
@@ -141,7 +142,18 @@ for (const product of [priced, onRequestList.products?.[0]].filter(Boolean)) {
   check(result.h1 === decode(product.title).trim(), `${path}: heading is "${result.h1}", expected "${product.title}"`);
   check(result.title && !result.title.startsWith("Товар |"), `${path}: generic title "${result.title}"`);
   check(result.canonical.endsWith(path), `${path}: canonical is ${result.canonical}`);
-  check(/property="og:title"/.test(result.html), `${path}: no link preview data`);
+  check(result.title.length <= 60, path + ": long product title");
+  check(!/\{min\}/.test(result.title), path + ": unresolved price token");
+  check((result.html.match(/<h1\b/gi) || []).length === 1, path + ": expected one product heading");
+  check((result.html.match(/<link rel="canonical"/gi) || []).length === 1, path + ": expected one canonical");
+  const description = pick(result.html, /<meta name="description" content="([^"]*)/i);
+  check(description.length > 0 && description.length <= 160, path + ": invalid product description length");
+  for (const [field, value] of [["title", result.title], ["description", description]]) {
+    for (const key of ["og:", "twitter:"]) {
+      const tags = [...result.html.matchAll(new RegExp('<meta (?:name|property)="' + key + field + '" content="([^"]*)"', "gi"))];
+      check(tags.length === 1 && decode(tags[0][1]).trim() === value, path + ": inconsistent " + key + field);
+    }
+  }
   const schema = schemaOf(result.html, "schema-product");
   const amount = product.pricing?.priceStatus === "known" ? Number(product.pricing.amount) : null;
   if (amount > 0) check(Number(schema?.offers?.price) === amount, `${path}: schema price ${schema?.offers?.price}, catalogue price ${amount}`);

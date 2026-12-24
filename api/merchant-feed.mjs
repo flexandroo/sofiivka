@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { productPath, readPublicCatalog } from "../lib/catalog-seo-source.mjs";
 import { validatePublicConfig } from "../lib/supabase-client.mjs";
 import { resolveSiteUrl } from "../scripts/generate-sitemap.mjs";
+import { productGtin } from "../lib/seo-meta.mjs";
 
 const SUPPORTED_STOCK = new Set(["in_stock", "out_of_stock"]);
 const CACHE_TTL_MS = 15 * 60 * 1000;
@@ -51,8 +52,10 @@ export function merchantItems(catalog, origin) {
       || plain([...new Set([product.title, path.at(-1)].filter(Boolean))].join(". "), 5000);
     const compareAt = pricing.oldAmount;
     const sale = Number.isFinite(compareAt) && compareAt > amount;
+    const gtin = productGtin(product);
     return [{
       id, title, description, link: new URL(productPath(product), origin).href,
+      ...(gtin ? { gtin } : {}),
       image_link: image, availability: inventory.status, brand,
       price: currency(sale ? compareAt : amount),
       ...(sale ? { sale_price: currency(amount) } : {}),

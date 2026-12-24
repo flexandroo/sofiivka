@@ -58,6 +58,31 @@ const schema = JSON.parse(/id="schema-product">(.*?)<\/script>/.exec(html)[1]);
 assert.equal(schema.offers.price, "1000");
 assert.equal(schema.offers.availability, "https://schema.org/InStock");
 assert.equal(schema.brand.name, "Wilo");
+{
+  const name = "Насос Wilo M-17";
+  const metadata = (pricing, title = name + " — характеристики | ТД «Софіївка»") =>
+    renderProduct({ product: { ...product, title: name, sku: "M-17", seo: { title }, pricing }, bootstrap, origin });
+  const priced = metadata(product.pricing);
+  assert.match(priced.title, /^Насос Wilo M-17 — 1\s000 грн$/);
+  assert.doesNotMatch(priced.title, /200/);
+  assert.match(metadata({ ...product.pricing, amount: 178, unit: "m" }).title, /178 грн\/м$/);
+  assert.equal(metadata(product.pricing, "Назва редактора").title, "Назва редактора");
+  assert.match(metadata(product.pricing, "Насос від {min}").title, /^Насос від 1\s000 грн$/);
+  for (const pricing of [{ priceStatus: "on_request", amount: 100 }, { priceStatus: "known", amount: 0 }, {}]) {
+    const noPrice = metadata(pricing, "Насос від {min}");
+    assert.doesNotMatch(noPrice.title + noPrice.description, /грн|\{min\}/);
+    assert.ok(!noPrice.schemas["schema-product"]);
+  }
+  const sewerage = { id: "sewerage", slug: "sewerage", title: "Каналізація", status: "active" };
+  const landing = renderCategory({ category: sewerage, minimumPricing: product.pricing, origin,
+    bootstrap: { categories: [sewerage], categoryCounts: { sewerage: 5 } } });
+  assert.match(landing.title, /від 1\s000 грн/);
+  assert.match(landing.body, /href="\/brands\/valrom"/);
+  assert.equal(landing.schemas["schema-faq"].mainEntity.length, 2);
+  for (const question of landing.schemas["schema-faq"].mainEntity) {
+    assert.ok(landing.body.includes(question.name) && landing.body.includes(question.acceptedAnswer.text));
+  }
+}
 // The quoted metre price has one explicit machine-readable basis, matching /м.
 // Piece/absent/unknown unit codes preserve the previous Offer without guesses.
 {
@@ -96,7 +121,8 @@ assert.deepEqual(crumbs.itemListElement.map(item => item.name).slice(0, 4), ["Г
   const expected = [
     ["og:site_name", "ТД «Софіївка»"], ["og:locale", "uk_UA"], ["og:type", "product"],
     ["og:title", page.title], ["og:description", page.description], ["og:url", page.canonical],
-    ["og:image", "https://shop.test/assets/a.webp"], ["twitter:card", "summary_large_image"]
+    ["og:image", "https://shop.test/assets/a.webp"], ["twitter:card", "summary_large_image"],
+    ["twitter:title", page.title], ["twitter:description", page.description], ["twitter:image", "https://shop.test/assets/a.webp"]
   ];
   const rendered = applyToShell(compiledShell, page);
   assert.deepEqual(social(rendered), expected, "generic build metadata is replaced by exactly one product set");
@@ -357,6 +383,11 @@ return { displaySku, shortSeoTitle, productGtin };`)();
   const gtins = [{ unmappedAttributes: [{ label: "EAN номер", value: "5712608550331" }] }, { unmappedAttributes: [{ label: "EAN номер", value: "123" }] }, {}];
   for (const item of gtins) assert.equal(productGtin(item), browser.productGtin(item));
   assert.equal(productGtin(gtins[0]), "5712608550331");
+  for (const ean of ["5712608550332", "00000000", "bad5712608550331", "12345678"]) {
+    assert.equal(productGtin({ ean }), "");
+    assert.equal(browser.productGtin({ ean }), "");
+  }
+  assert.equal(productGtin({ ean: "123", gtin: "0 12345 67890 5" }), "012345678905");
   const page = renderProduct({ product: { ...product, sku: "wilo-nasos-dlia-svердловини", unmappedAttributes: gtins[0].unmappedAttributes }, bootstrap, origin });
   assert.equal(page.schemas["schema-product"].gtin, "5712608550331");
 }

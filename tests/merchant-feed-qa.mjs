@@ -38,6 +38,10 @@ const xml = merchantXml(items, origin).join("");
 assert.match(xml, /<g:title>Клапан моделі A&amp;B<\/g:title>/);
 assert.match(xml, /<g:product_type>Опалення &amp; вода &gt; Клапани<\/g:product_type>/);
 assert.doesNotMatch(xml, /<g:(?:gtin|mpn)>/);
+for (const [ean, expected] of [["5712608550331", "5712608550331"], ["5712608550332", undefined]]) {
+  const coded = merchantItems({ products: [{ ...product, ean }], categories }, origin);
+  assert.equal(coded[0].gtin, expected);
+}
 
 // Large paginated feeds remain ordered and reject a release change in mid-read.
 const fixture = Array.from({ length: 300 }, (_, index) => ({ ...product, id: `test-${index}`, slug: `test-${index}` }));
