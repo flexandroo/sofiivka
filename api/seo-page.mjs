@@ -174,15 +174,25 @@ export function renderProduct({ product, relatedProducts = [], bootstrap, origin
     model: clean(product.model), sku, price: label });
   const summary = clean(product.seo?.description || product.shortDescription || product.description || product.title);
   const details = [summary];
-  if (summary.length < 120 && (!product.seo?.description || (sku && summary.includes(sku)))) {
-    if (sku && !summary.includes(sku)) details.push("Артикул " + sku + ".");
-    if (label && !/грн|₴/.test(summary)) details.push("Ціна " + label + ".");
-    if (category?.title && !summary.toLowerCase().includes(category.title.toLowerCase())) details.push("Розділ «" + category.title + "».");
+  const status = product.inventory?.status;
+  const modelTemplate = product.model && summary.includes(product.model)
+    && /: офіційні характеристики, застосування, фото та документи виробника\.$|: офіційно підтверджені технічні характеристики та документи\.$/.test(summary);
+  if (summary.length < 120 && (!product.seo?.description || (sku && summary.includes(sku)) || modelTemplate)) {
+    const append = sentence => {
+      if (details.join(" ").length + 1 + sentence.length <= 160) details.push(sentence);
+    };
+    if (label && !/грн|₴/.test(summary)) append("Ціна " + label + ".");
+    if (sku && !summary.includes(sku)) append("Артикул " + sku + ".");
+    if (details.join(" ").length < 120 && category?.title && !summary.toLowerCase().includes(category.title.toLowerCase())) {
+      append("Розділ «" + category.title + "».");
+    }
+    if (details.join(" ").length < 120 && status === "unknown" && !/наявн|складі|передзамов/i.test(summary)) {
+      append("Наявність уточнюйте в менеджера.");
+    }
   }
   const description = clean(details.join(" "), 160);
   const gtin = productGtin(product);
   const images = (product.images || []).map(image => absolute(typeof image === "string" ? image : image?.url || image?.src, origin)).filter(Boolean);
-  const status = product.inventory?.status;
   const crumbs = [...categoryCrumbs(taxonomy, category), { name: clean(product.title), href: path }];
   const availability = { in_stock: "InStock", out_of_stock: "OutOfStock", preorder: "PreOrder", discontinued: "Discontinued" }[status];
   const productSchema = {
@@ -289,6 +299,9 @@ export function renderBrand({ brand, products = [], bootstrap, origin, filtered 
   const description = clean(brand.seo?.description || brand.description, 160) || `${brand.name}: категорії та товари у каталозі ${SITE_NAME}.`;
   const canonical = absolute(path, origin);
   const count = Number(bootstrap.brandCounts?.[brand.id] ?? 0) || 0;
+  // The first card is only mounted after bootstrap, filters and the listing resolve.
+  // Reuse the server's local image on the default view, never on a different page or filter.
+  const firstImage = products[0]?.image || products[0]?.images?.[0];
   const body = `<section class="ssr-page"><div class="container">${crumbsMarkup(crumbs)}
 <h1>${escapeHtml(brand.name)}</h1>
 <p>${escapeHtml(description)}</p>
@@ -302,6 +315,7 @@ ${listingMarkup(products)}
     ogType: "website",
     image: brand.logo ? absolute(`/${String(brand.logo).replace(/^\/+/, "")}`, origin) : "",
     schemas: { "schema-breadcrumbs": breadcrumbSchema(crumbs, origin), "schema-collection": collectionSchema(canonical, brand.name, description, products, origin) },
+    firstCardImage: !filtered && typeof firstImage === "string" && firstImage.startsWith("/assets/products/") ? firstImage : "",
     body
   };
 }
@@ -335,6 +349,7 @@ export function applyToShell(shell, page) {
     tag("name", "twitter:title", page.title),
     tag("name", "twitter:description", page.description),
     tag("name", "twitter:image", image),
+    page.firstCardImage && '<link rel="preload" as="image" data-first-card href="' + escapeHtml(page.firstCardImage) + '">',
     schemaMarkup("schema-organization", organizationSchema(new URL(page.canonical).origin)),
     ...Object.entries(page.schemas).map(([id, data]) => schemaMarkup(id, data)),
     ...(page.postData ? [`<script type="application/json" id="ssr-post-data">${jsonForScript(page.postData)}</script>`] : []),
@@ -348,7 +363,7 @@ export function applyToShell(shell, page) {
           const name = attribute(markup, "name");
           return /^(?:description|robots)$/.test(name) || /^(?:og|twitter):/.test(name)
             || /^(?:og|twitter):/.test(attribute(markup, "property"))
-            || attribute(markup, "rel") === "canonical" ? "" : markup;
+            || attribute(markup, "rel") === "canonical" || /^<link\b[^>]*\sdata-first-card\b/i.test(markup) ? "" : markup;
         })
         .replace(/(<script\b[^>]*>)[\s\S]*?<\/script>/gi, (markup, opening) => {
           const id = attribute(opening, "id");

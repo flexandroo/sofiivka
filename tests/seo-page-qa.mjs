@@ -6,6 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import handler, { applyToShell, createTaxonomy, displaySku, hasFilterParams, productGtin, renderBrand, renderCategory, renderProduct, resetMemory, resolvePage, shortSeoTitle } from "../api/seo-page.mjs";
 import legacyCatalogRouting from "../catalog/routing.js";
+import { snippetTitle } from "../lib/seo-meta.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = relative => fs.readFileSync(path.join(root, relative), "utf8");
@@ -76,9 +77,19 @@ assert.equal(schema.brand.name, "Wilo");
       assert.ok(result.title.length <= 60);
       assert.equal(result.title.includes("грн"), pricing === product.pricing);
     }
-    assert.ok(shortSeoTitle(title, sku).includes(sku), "word-boundary trimming must preserve the model");
+    assert.ok(snippetTitle(title, sku).includes(sku), "word-boundary trimming must preserve the model");
   }
   assert.match(metadata(product.pricing, "Насос від {min}").title, /^Насос від 1\s000 грн$/);
+  const describe = (status, description, pricing = product.pricing) =>
+    renderProduct({ product: { ...product, pricing, sku: "4185608", model: "JET 3-4", seo: { description }, inventory: { status } }, bootstrap, origin }).description;
+  const pump = "Установка підвищення тиску Wilo JET 3-4: офіційно підтверджені технічні характеристики та документи.";
+  const text = describe("unknown", pump);
+  assert.ok(text.length >= 120 && text.length <= 160);
+  assert.match(text, /Ціна 1\s000 грн\. Артикул 4185608\./);
+  assert.equal(describe("unknown", "Зберегти опис JET 3-4."), "Зберегти опис JET 3-4.");
+  assert.match(describe("unknown", "Код 4185608."), /Наявність уточнюйте/);
+  assert.doesNotMatch(describe("in_stock", "Код 4185608."), /Наявність уточнюйте/);
+  assert.doesNotMatch(describe("unknown", pump, { priceStatus: "on_request" }), /грн/);
   for (const pricing of [{ priceStatus: "on_request", amount: 100 }, { priceStatus: "known", amount: 0 }, {}]) {
     const noPrice = metadata(pricing, "Насос від {min}");
     assert.doesNotMatch(noPrice.title + noPrice.description, /грн|\{min\}/);
@@ -164,6 +175,14 @@ assert.deepEqual(crumbs.itemListElement.map(item => item.name).slice(0, 4), ["Г
   assert.deepEqual(social(emptyDescription).filter(([key]) => key === "og:description"), [["og:description", ""]],
     "an empty page description replaces the generic company description without inventing content");
   const noLogoBrand = renderBrand({ brand: bootstrap.brands[0], bootstrap, origin });
+  const cards = (src, filtered = false) => renderBrand({ brand: bootstrap.brands[0], bootstrap, origin, filtered,
+    products: [{ ...product, images: [src] }] });
+  const first = cards("/assets/products/wilo/pump.webp");
+  const hinted = applyToShell(compiledShell, first);
+  assert.match(hinted, /rel="preload" as="image" data-first-card href="\/assets\/products\/wilo\/pump.webp"/);
+  assert.equal((applyToShell(hinted, first).match(/data-first-card/g) || []).length, 1);
+  assert.doesNotMatch(applyToShell(hinted, cards("/assets/products/wilo/pump.webp", true)), /data-first-card/);
+  assert.doesNotMatch(applyToShell(hinted, cards("https://other.test/pump.webp")), /data-first-card/);
   assert.equal(noLogoBrand.image, "", "a brand without a logo must not use the homepage HTML URL as an image");
   assert.deepEqual(social(applyToShell(compiledShell, noLogoBrand)).filter(([key]) => key === "og:image"),
     [["og:image", "https://shop.test/assets/og-image.jpg"]], "a brand without a logo uses the corporate image");
