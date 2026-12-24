@@ -170,6 +170,13 @@ if (check(brand, "no brand with products")) {
   const result = await page(`/brands/${encodeURIComponent(brand.id)}`);
   check(result.status === 200, `/brands/${brand.id}: expected 200, got ${result.status}`);
   check(result.h1 === decode(brand.name).trim(), `/brands/${brand.id}: heading is "${result.h1}"`);
+  const listing = await rpc("get_catalog_products", { scope_brand: brand.id, page_size: 1 });
+  const first = listing.products?.[0];
+  const image = first?.image || first?.images?.[0];
+  const expected = typeof image === "string" && image.startsWith("/assets/products/") ? image : "";
+  const preloads = [...result.html.matchAll(/<link rel="preload" as="image" data-first-card href="([^"]+)"/gi)];
+  check(preloads.length === (expected ? 1 : 0) && decode(preloads[0]?.[1]) === expected,
+    "/brands/" + brand.id + ": the preload does not match the first visible product");
 }
 
 // Large brand scopes exercise the real facet RPC: a small first brand can hide a timeout
