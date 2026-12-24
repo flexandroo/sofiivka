@@ -160,7 +160,10 @@ for (const entry of await fs.readdir(outputDirectory, { withFileTypes: true })) 
   // With the Supabase catalogue every storefront page imports these modules and calls the RPCs.
   if (source === "supabase" && /catalog-data\.js|page-shell\.js/i.test(html)) {
     hints.unshift(`<link rel="preconnect" href="${attribute(config.supabase.url)}" crossorigin>`);
-    for (const module of ["/lib/supabase-client.mjs", "/catalog/supabase-data-source.mjs", "/catalog/public-visibility-data-source.mjs", "/catalog/data-source.mjs"]) hints.push(`<link rel="modulepreload" href="${module}?v=1">`);
+    for (const module of ["/lib/supabase-client.mjs", "/catalog/supabase-data-source.mjs", "/catalog/public-visibility-data-source.mjs", "/catalog/data-source.mjs", "/catalog/rehau-storefront.mjs", "/catalog/storefront-order.mjs"]) hints.push(`<link rel="modulepreload" href="${module}?v=1">`);
+    if (["index", "catalog", "product", "brand"].includes(pageName)) {
+      hints.push('<script type="module" async src="/catalog/early-reads.mjs?v=1"></script>');
+    }
   }
   if (hints.length) html = html.replace(/<\/head>/i, `${hints.join("")}</head>`);
   if (source === "supabase") {

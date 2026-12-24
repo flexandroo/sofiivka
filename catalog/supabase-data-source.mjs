@@ -34,6 +34,20 @@ export class SupabaseCatalogDataSource extends CatalogDataSource {
     return this.#read("loadBootstrap", "get_catalog_bootstrap", {}, { ...options, ttlMs: options.ttlMs ?? this.#cacheTtlMs });
   }
 
+  // Cache only a plain first page from the revision just confirmed by the live
+  // bootstrap/version RPC. Changed filters, sorting and pagination use their own keys.
+  seedFirstListing({ category, brand, listing } = {}) {
+    if (!this.#catalogVersion || listing?.version !== this.#catalogVersion
+        || Boolean(category) === Boolean(brand) || listing.page !== 1 || listing.pageSize !== 24
+        || !Number.isSafeInteger(listing.total) || !Array.isArray(listing.products)
+        || listing.products.length !== Math.min(listing.total, 24) || !listing.products.every(card => card?.id)) return false;
+    const query = normalizeScopedQuery({ scopeCategory: category || "all", scopeBrand: brand });
+    const key = this.#catalogVersion + ":listProducts:" + stableStringify(scopedParameters(query, true));
+    this.#scopedCache.set(key, { value: freezeResponse(listing), loadedAt: Date.now(),
+      metrics: { version: listing.version, fromHtml: true } });
+    return true;
+  }
+
   async listProducts(query = {}, options = {}) {
     const value = normalizeScopedQuery(query);
     return this.#read("listProducts", "get_catalog_products", scopedParameters(value, true), options);

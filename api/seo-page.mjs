@@ -263,12 +263,16 @@ export function renderCategory({ category, products = [], minimumPricing, total 
   const heading = clean(category.title || category.name);
   const landing = categoryEditorial.landings[category.id];
   const intro = landing?.intro || clean(category.description || category.seo?.description);
-  const description = clean(landing?.description || category.seo?.description || intro || heading, 160);
+  const description = clean(landing?.description || landing?.intro || category.seo?.description || intro || heading, 160);
   const fallbackTitle = landing?.title || `${heading} | ${SITE_NAME}`;
   const configuredTitle = clean(category.seo?.title || category.metaTitle);
   const minimum = knownPrice(minimumPricing) ? priceLabel(minimumPricing) : null;
-  const template = configuredTitle.includes("{min}") ? configuredTitle : (minimum && landing?.titleWithPrice) || landing?.title || configuredTitle || fallbackTitle;
-  const title = snippetTitle(titleWithPrice(template, minimum, fallbackTitle));
+  const template = configuredTitle.includes("{min}") ? configuredTitle
+    : landing ? (landing.titleWithPrice || heading + " від {min}") : configuredTitle || fallbackTitle;
+  const priced = titleWithPrice(template, minimum, fallbackTitle);
+  // The unit and currency must fit as a whole. Never shorten part of a price.
+  const title = snippetTitle(minimum && template.includes("{min}") && priced.length > 60 ? fallbackTitle : priced);
+  const preview = landing?.image || categoryEditorial.landings[taxonomy.chain(category)[0]?.id]?.image;
   const children = taxonomy.childrenOf(category.id).filter(child => !bootstrap.categoryCounts || Number(bootstrap.categoryCounts[child.id]) > 0);
   const count = bootstrap.categoryCounts ? Number(bootstrap.categoryCounts[category.id]) || 0 : total;
   const body = `<section class="ssr-page"><div class="container">${crumbsMarkup(crumbs)}
@@ -282,8 +286,9 @@ ${landing ? categoryEditorial.markup(landing, escapeHtml) : ""}
     title, description, canonical,
     robots: filtered || count === 0 ? "noindex,follow" : "index,follow",
     ogType: "website",
-    image: landing?.image || "",
-    imageSize: landing?.image ? { width: 1200, height: 630 } : null,
+    image: preview || "",
+    imageSize: preview ? { width: 1200, height: 630 } : null,
+    guide: landing && { id: category.id, guide: landing },
     schemas: {
       "schema-breadcrumbs": breadcrumbSchema(crumbs, origin),
       "schema-collection": collectionSchema(canonical, heading, description, products, origin),
@@ -371,6 +376,11 @@ export function applyToShell(shell, page) {
         });
       const owner = /\bdata-seo-rendered\b/.test(attributes) ? "" : " data-seo-rendered";
       return `<head${attributes}${owner}>${retained}${head}</head>`;
+    })
+    .replace(/<script type="application\/json" id="ssr-(?:first-listing|category-guide)">[\s\S]*?<\/script>/g, "")
+    .replace(/<\/body>/i, () => {
+      const data = (id, value) => value ? '<script type="application/json" id="' + id + '">' + jsonForScript(value) + '</script>' : "";
+      return data("ssr-category-guide", page.guide) + data("ssr-first-listing", page.firstListing) + "</body>";
     })
     .replace(/<div data-page-root><\/div>/, () => `<div data-page-root data-prerendered>${page.body}</div>`)
     // A framed shell (scripts/prerender-company-pages.mjs) takes the content at its slot inside <main>.
@@ -663,7 +673,9 @@ export async function resolvePage({ kind, slug, id, path, postKind, legacyPath =
       rpc("get_catalog_products", { ...scope, page_size: LISTING_SIZE }),
       needsMinimum ? rpc("get_catalog_products", { ...scope, page_size: 1, sort_mode: "price-asc", minimum_price: 0.01 }).catch(() => null) : null
     ]);
-    return { page: renderCategory({ category, products: listing?.products || [], minimumPricing: lowest?.products?.[0]?.pricing, total: listing?.total || 0, bootstrap, origin, filtered }) };
+    const page = renderCategory({ category, products: listing?.products || [], minimumPricing: lowest?.products?.[0]?.pricing, total: listing?.total || 0, bootstrap, origin, filtered });
+    if (!filtered && listing?.version) page.firstListing = { category: category.id, listing };
+    return { page };
   }
   if (kind === "brand") {
     const value = safeDecode(single(slug));
@@ -678,7 +690,9 @@ export async function resolvePage({ kind, slug, id, path, postKind, legacyPath =
       return { page: renderBrand({ brand, products, bootstrap: visible.bootstrap, origin, filtered }) };
     }
     const listing = await rpc("get_catalog_products", { scope_brand: brand.id, page_size: LISTING_SIZE });
-    return { page: renderBrand({ brand, products: listing?.products || [], bootstrap, origin, filtered }) };
+    const page = renderBrand({ brand, products: listing?.products || [], bootstrap, origin, filtered });
+    if (!filtered && listing?.version) page.firstListing = { brand: brand.id, listing };
+    return { page };
   }
   return { missing: true };
 }

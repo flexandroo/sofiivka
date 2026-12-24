@@ -122,6 +122,14 @@ for (const category of [...sections, ...children]) {
   check(result.canonical.endsWith(path), `${path}: canonical is ${result.canonical}`);
   check(result.robots === "index,follow", `${path}: robots is "${result.robots}"`);
   check(schemaOf(result.html, "schema-breadcrumbs"), `${path}: no breadcrumb data`);
+  const faq = schemaOf(result.html, "schema-faq")?.mainEntity || [];
+  const answers = decode(result.html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ""));
+  check(faq.length >= 2 && faq.every(item => answers.includes(item.name) && answers.includes(item.acceptedAnswer?.text)),
+    path + ": questions and answers are missing from the HTML or structured data");
+  check(!result.title.includes("{min}") && result.title.length <= 60, path + ": invalid category title");
+  const categoryDescription = pick(result.html, /<meta name="description" content="([^"]*)/i);
+  check(categoryDescription.length >= 120 && categoryDescription.length <= 160,
+    path + ": category description is outside the editorial range");
 }
 if (sections[0]) {
   const path = categoryPath(sections[0]);

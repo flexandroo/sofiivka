@@ -1262,14 +1262,20 @@ function bannerImage(banner, className, { eager = false, lazy = !eager, focus = 
   const image = bannerElement("img", className);
   const original = bannerSafeUrl(banner.imageUrl);
   const localHero = /^\/assets\/images\/home-hero-(?:termojet-pumps|ecosoft-water|termojet-automation)-v1\.jpg$/.test(original);
-  image.src = localHero ? original.replace(/\.jpg$/, ".webp") : original;
+  const src = localHero ? original.replace(/\.jpg$/, ".webp") : original;
+  const mobile = bannerSafeUrl(banner.mobileImageUrl);
+  if (!mobile && /^\/assets\/images\/(?:home-hero-(?:termojet-pumps|ecosoft-water)-v1|home-promo-ecosoft-v2)\.webp$/.test(src)) {
+    image.sizes = "(max-width: 640px) 100vw, " + (className ? "1536px" : "400px");
+    image.srcset = src.replace(/\.webp$/, "-small.webp") + " 768w, " + src + " 1536w";
+  }
+  image.src = src;
   if (localHero) { image.width = 1536; image.height = 1024; }
   image.alt = banner.imageAlt || "";
   if (!banner.imageAlt) image.setAttribute("aria-hidden", "true");
   if (eager) image.setAttribute("fetchpriority", "high");
   if (lazy) image.loading = "lazy";
   if (focus) image.style.objectPosition = `${bannerFocus(banner.imageFocus)}% center`;
-  const mobile = bannerSafeUrl(banner.mobileImageUrl);
+  if (!eager) image.setAttribute("fetchpriority", "low");
   if (!mobile) return image;
   const picture = document.createElement("picture");
   const source = document.createElement("source");
@@ -1299,7 +1305,7 @@ function buildHeroSlide(banner, index, total) {
   const logo = bannerSafeUrl(banner.logoUrl);
   if (logo) {
     const brand = bannerElement("img", "storefront-slide__brand storefront-slide__brand--original");
-    brand.src = logo;
+    brand.src = logo === "/assets/brands/termojet.png" ? "/assets/brands/termojet-small.webp" : logo;
     brand.alt = banner.logoAlt || "";
     brand.width = 180;
     brand.height = 72;

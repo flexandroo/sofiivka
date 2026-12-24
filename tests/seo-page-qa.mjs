@@ -297,7 +297,7 @@ const landing = await resolve({ kind: "catalog", path: "heating" }, {
 });
 assert.match(landing.page.title, /від 289,5 грн/);
 assert.match(landing.page.body, /<details class="faq-item">/);
-assert.equal(landing.page.schemas["schema-faq"].mainEntity.length, 1);
+assert.equal(landing.page.schemas["schema-faq"].mainEntity.length, 2);
 assert.equal(landing.page.schemas["schema-collection"].mainEntity.itemListElement[0].url, `${origin}/product/kotel-1`);
 assert.match(html, /id="schema-organization"/);
 assert.equal([...applyToShell(html, page).matchAll(/id="schema-product"/g)].length, 1);

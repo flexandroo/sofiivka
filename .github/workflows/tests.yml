@@ -23,6 +23,7 @@ jobs:
       - name: Site and admin
         run: |
           node tests/seo-page-qa.mjs
+          node tests/mobile-catalog-qa.mjs
           node tests/seo-qa.mjs
           node tests/merchant-feed-qa.mjs
           node tests/pages-qa.mjs

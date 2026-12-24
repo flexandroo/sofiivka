@@ -54,7 +54,10 @@
       import("/catalog/supabase-data-source.mjs?v=1"),
       import("/catalog/public-visibility-data-source.mjs?v=1")
     ]);
-    const baseSource = new SupabaseCatalogDataSource({ client: createSofievkaSupabasePublicClient(config), cacheTtlMs: 300_000 });
+    const early = window.sofievkaEarlyCatalog;
+    delete window.sofievkaEarlyCatalog;
+    const client = early?.config === runtimeConfig && mode === "supabase" ? early.client : createSofievkaSupabasePublicClient(config);
+    const baseSource = new SupabaseCatalogDataSource({ client, cacheTtlMs: 300_000 });
     const publicPolicyConfigured = publicProductIds !== null || publicBrandIds !== null || publicBrandCategoryScopes !== null;
     const source = !publicPolicyConfigured
       ? baseSource
@@ -149,6 +152,13 @@
     const bootstrap = await loadBootstrap(source, cacheScope);
     // Switch to paginated RPCs only when the database enforces the exact deployed selection.
     window.sofievkaCatalogScopedDataSource = source.matchesStorefront?.(bootstrap) ? baseSource : source;
+    if (window.sofievkaCatalogScopedDataSource === baseSource && typeof document !== "undefined") {
+      const seed = document.getElementById?.("ssr-first-listing");
+      if (seed) {
+        try { baseSource.seedFirstListing(JSON.parse(seed.textContent)); } catch { /* Use the regular RPC. */ }
+        seed.remove();
+      }
+    }
     await productRequest;
     const snapshot = Object.freeze({
       version: bootstrap.version,
