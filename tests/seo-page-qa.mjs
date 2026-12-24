@@ -67,6 +67,17 @@ assert.equal(schema.brand.name, "Wilo");
   assert.doesNotMatch(priced.title, /200/);
   assert.match(metadata({ ...product.pricing, amount: 178, unit: "m" }).title, /178 грн\/м$/);
   assert.equal(metadata(product.pricing, "Назва редактора").title, "Назва редактора");
+  for (const [sku, thread, short] of [["06011207", "зовнішньою", "ЗР"], ["06011307", "внутрішньою", "ВР"]]) {
+    const title = 'Перехідник пресовий із ' + thread + ' різьбою Tweetop ' + sku + ', 16×3/4"';
+    const fitting = { ...product, sku, model: sku, title, seo: { title } };
+    for (const pricing of [product.pricing, { priceStatus: "on_request" }]) {
+      const result = renderProduct({ product: { ...fitting, pricing }, bootstrap, origin });
+      assert.ok(result.title.includes(short + ' Tweetop ' + sku + ', 16×3/4"'));
+      assert.ok(result.title.length <= 60);
+      assert.equal(result.title.includes("грн"), pricing === product.pricing);
+    }
+    assert.ok(shortSeoTitle(title, sku).includes(sku), "word-boundary trimming must preserve the model");
+  }
   assert.match(metadata(product.pricing, "Насос від {min}").title, /^Насос від 1\s000 грн$/);
   for (const pricing of [{ priceStatus: "on_request", amount: 100 }, { priceStatus: "known", amount: 0 }, {}]) {
     const noPrice = metadata(pricing, "Насос від {min}");
