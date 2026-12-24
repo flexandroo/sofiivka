@@ -132,7 +132,10 @@ if (sections[0]) {
 
 // Products: one with a price, one on request.
 const priced = firstPage.products.find(product => rank(product) === 0);
-const focus = await rpc("get_catalog_products", { scope_brand: "focus", page_size: 200 });
+// The RPC caps pages at 96 cards and sorts priced items first.
+const focus = await rpc("get_catalog_products", {
+  scope_brand: "focus", page_size: 24, page_number: Math.max(1, Math.ceil((bootstrap.brandCounts?.focus || 0) / 24))
+});
 const onRequest = focus.products?.find(product => rank(product) === 1);
 for (const product of [priced, onRequest].filter(Boolean)) {
   const path = productPath(product);
