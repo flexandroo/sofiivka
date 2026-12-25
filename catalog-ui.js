@@ -482,7 +482,8 @@ window.sofievkaCatalogUIReady = (async function () {
 
   const brandCategories = {
     rehau: [
-      ["water-heating-pipes", "Труби"], ["pipe-fittings", "Фітинги"], ["distribution-manifolds", "Колектори"],
+      ["water-heating-pipes", "Труби"], ["pipe-fittings", "Фітинги"], ["pipe-installation-components", "Монтажні комплектуючі"],
+      ["distribution-manifolds", "Колектори"],
       ["underfloor-heating", "Тепла підлога"], ["manifold-cabinets", "Колекторні шафи"],
       ["heating-fittings", "Муфти, переходи й адаптери"], ["shutoff-valves", "Запірна арматура"],
       ["district-heating-pipes", "Труби для теплотрас"], ["district-heating-components", "Комплектуючі для теплотрас"]

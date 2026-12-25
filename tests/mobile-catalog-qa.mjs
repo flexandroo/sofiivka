@@ -50,7 +50,9 @@ assert.equal(renderCategory(input).guide.guide.links.length, 2, "new stock must 
 const catalogUi = readFileSync(new URL("../catalog-ui.js", import.meta.url), "utf8");
 const available = ["pipe-fittings", "underfloor-heating", "water-heating-pipes", "heating-fittings",
   "district-heating-pipes", "shutoff-valves", "district-heating-components"];
-const allIds = [...available, "distribution-manifolds", "manifold-cabinets"];
+const installation = "pipe-installation-components";
+const allIds = [...available, installation, "distribution-manifolds", "manifold-cabinets"];
+assert.ok(editorial.landings[installation].faq.length >= 2);
 async function brandTabs(scoped, brandId, ids) {
   const products = ids.map(primaryCategoryId => ({ primaryCategoryId, brandId }));
   const catalog = {
@@ -91,6 +93,7 @@ async function brandTabs(scoped, brandId, ids) {
 }
 for (const scoped of [false, true]) {
   await brandTabs(scoped, "rehau", available);
+  await brandTabs(scoped, "rehau", [...available, installation]);
   await brandTabs(scoped, "rehau", []);
   await brandTabs(scoped, "termojet", ["distribution-manifolds"]);
 }

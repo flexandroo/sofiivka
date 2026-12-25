@@ -74,6 +74,7 @@ export function merchantItems(catalog, origin) {
     if (!image || !title || !brand || !path.length) return [];
     const description = plain(product.shortDescription || product.description, 5000)
       || plain([...new Set([product.title, path.at(-1)].filter(Boolean))].join(". "), 5000);
+    const measure = pricing.unit === "m2" ? "1 sqm" : pricing.unit === "m" ? "1 m" : "";
     const compareAt = pricing.oldAmount;
     const sale = Number.isFinite(compareAt) && compareAt > amount;
     const category = merchantCategory(product);
@@ -85,7 +86,7 @@ export function merchantItems(catalog, origin) {
       price: currency(sale ? compareAt : amount),
       ...(sale ? { sale_price: currency(amount) } : {}),
       product_type: plain(path.join(" > "), 750),
-      ...(pricing.unit === "m" ? { unit_pricing_measure: "1 m", unit_pricing_base_measure: "1 m" } : {})
+      ...(measure ? { unit_pricing_measure: measure, unit_pricing_base_measure: measure } : {})
     }];
   });
 }

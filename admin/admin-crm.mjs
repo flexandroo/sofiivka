@@ -663,7 +663,7 @@ function lineRowHtml(line, index) {
     <div class="admin-crm-line" data-line="${index}">
       <div class="admin-crm-line__title"><strong>${escape(line.title)}</strong>${meta ? `<small>${escape(meta)}</small>` : ""}</div>
       <label class="admin-crm-line__qty"><span>К-сть, ${saleUnits.label(line)}</span><input type="number" min="1" max="999" step="1" inputmode="numeric" value="${escape(line.quantity)}" data-line-qty></label>
-      <label class="admin-crm-line__price"><span>Ціна, грн${saleUnits.code(line) === "m" ? "/м" : ""}</span><input inputmode="decimal" value="${escape(line.unitAmount)}" placeholder="уточнюється" autocomplete="off" data-line-price></label>
+      <label class="admin-crm-line__price"><span>Ціна, грн${saleUnits.suffix(line)}</span><input inputmode="decimal" value="${escape(line.unitAmount)}" placeholder="уточнюється" autocomplete="off" data-line-price></label>
       <strong class="admin-crm-line__sum admin-crm-num" data-line-sum>—</strong>
       <button class="admin-icon-button admin-crm-line__remove" type="button" data-line-remove aria-label="Видалити позицію «${escape(line.title)}»">${icon("close")}</button>
     </div>`;
@@ -743,7 +743,7 @@ const ORDER_CSV_COLUMNS = Object.freeze([
   ["До сплати, грн", row => csvAmount(Number(row.itemsTotal) - Number(row.discountAmount || 0))],
   ["Є позиції без ціни", row => row.hasUnpricedItems ? "так" : "ні"],
   ["Відповідальний", row => row.assignedTo],
-  ["Товари", row => (row.items || []).map(item => `${[item.sku, item.title].filter(Boolean).join(" ")} × ${saleUnits.quantityLabel(item.quantity, item)}${item.unitAmount === null ? " (ціна уточнюється)" : ` по ${csvAmount(item.unitAmount)} грн${saleUnits.code(item) === "m" ? "/м" : ""}`}`).join(" | ")],
+  ["Товари", row => (row.items || []).map(item => `${[item.sku, item.title].filter(Boolean).join(" ")} × ${saleUnits.quantityLabel(item.quantity, item)}${item.unitAmount === null ? " (ціна уточнюється)" : ` по ${csvAmount(item.unitAmount)} грн${saleUnits.suffix(item)}`}`).join(" | ")],
   ["Коментар клієнта", row => row.customerComment],
   ["Коментар менеджера", row => row.managerComment],
   ...UTM_CSV_COLUMNS

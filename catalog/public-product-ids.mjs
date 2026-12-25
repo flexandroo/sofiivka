@@ -1,8 +1,34 @@
 // Products visible on the public storefront. Keep this list deliberately small:
 // scoped catalogue RPCs accept at most 96 product IDs per request.
 //
-// Add a legacy product ID here when that item is ready to be opened publicly.
-export const PUBLIC_PRODUCT_IDS = Object.freeze([]);
+// Individually reviewed REHAU installation components, in storefrontScope order.
+// Keep the category itself private so future imports do not appear automatically.
+export const PUBLIC_PRODUCT_IDS = Object.freeze([
+  "rehau-j5beuuih0s0nb0hc2lbt7knr38", // 11055291008
+  "rehau-oaqmbf9v2i86afofa7lh1i95d4", // 11055321008
+  "rehau-i4bmd504ln584m13b2i79g8ii4", // 11055381008
+  "rehau-vl8neohhjfutm49tld8b5rnb1o", // 11056231008
+  "rehau-883g0d90vodjb7slgeqsfogsgc", // 11380331001
+  "rehau-usp6hblmqtrfv6go2ti0kfdego", // 11380431001
+  "rehau-rot88br009bmnn0g48d5dhb1v8", // 11380531001
+  "rehau-t4l6qf5cpnrifv4cdtsttv8720", // 11380631001
+  "rehau-gs7ko0g8d1f6ok8fbj7cu28s1k", // 11380731001
+  "rehau-9ekbe7murk0rfrm7359qm08gs8", // 11380831001
+  "rehau-09keh9i38amulhvnrd8p17pjh0", // 11380931001
+  "rehau-7tttoc5o3bdungookq66cn0hfo", // 12052661001
+  "rehau-rgoq96812b3n4kl7pquppo129o", // 12289501002
+  "rehau-hi99607ht7g8e87005d90h8ggs", // 12391011001
+  "rehau-10br5eq0do05ptil4v4c8l6t90", // 12403631001
+  "rehau-ng8ctt88elho3ku71rl7dk364k", // 12403731001
+  "rehau-op8rkm1ofabha720t31s353cjs", // 12403931001
+  "rehau-irr6lsc58e26a1sdjr3ro15hes", // 12404031001
+  "rehau-1rkou00lbll7dj54aqahjpv874", // 12407771001
+  "rehau-mp9opvbj7bbfmf5nhk0sc0bn6g", // 12572491002
+  "rehau-0s0lgi2p4plai7prmerpts9o2o", // 12584081002
+  "rehau-mmj9foppdsbdts7n2tgjgm4ag4", // 12587981002
+  "rehau-9rp4cb85tl74n86tpll32hmq98", // 12611531001
+  "rehau-ief4pd8is4vcp75cv0t9jtdqbg", // 12686741001
+]);
 
 // Entire public brands. Their published products are opened without exposing
 // the rest of the catalogue or changing the canonical data in Supabase.

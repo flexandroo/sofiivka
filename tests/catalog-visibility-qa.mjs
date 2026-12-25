@@ -57,7 +57,9 @@ const snapshot = Object.freeze({
 const source = () => new LocalCatalogDataSource({ snapshotProvider: () => snapshot, publicOnly: true });
 const hidden = new PublicVisibilityCatalogDataSource({ source: source(), productIds: [], brandIds: [] });
 
-assert.deepEqual(PUBLIC_PRODUCT_IDS, [], "no individual products are opened");
+assert.equal(PUBLIC_PRODUCT_IDS.length, 24);
+assert.equal(new Set(PUBLIC_PRODUCT_IDS).size, PUBLIC_PRODUCT_IDS.length);
+assert.ok(PUBLIC_PRODUCT_IDS.every(id => /^rehau-[a-z0-9]+$/.test(id)));
 assert.deepEqual(PUBLIC_BRAND_IDS, ["ecosoft", "termojet"], "only the selected brands are public");
 assert.deepEqual(PUBLIC_BRAND_CATEGORY_SCOPES.map(scope => scope.brandId), ["altep", "baxi", "buderus", "feniks", "focus", "general-fittings", "grundfos", "hunter", "oxi", "rehau", "tech", "tekk", "tervix", "tweetop", "valrom", "wilo"]);
 const publicCategoriesByBrand = new Map(PUBLIC_BRAND_CATEGORY_SCOPES.map(scope => [scope.brandId, scope.categoryIds]));
@@ -134,5 +136,26 @@ assert.deepEqual((await categoriesOpened.listProducts()).products.map(item => it
 assert.equal((await categoriesOpened.getProductBySlug("p-4")).product.id, "P-4");
 assert.equal(await categoriesOpened.getProductBySlug("p-5"), null, "unreviewed accessories stay hidden");
 assert.deepEqual((await categoriesOpened.loadBootstrap()).brandCounts, { altep: 1 });
+
+// Mixed visibility during a rollout must still exclude other products of the same brand and category.
+const installation = "pipe-installation-components";
+const installationSnapshot = {
+  ...snapshot,
+  products: [...PUBLIC_PRODUCT_IDS, "rehau-unreviewed"].map(id =>
+    product(id, { brandId: "rehau", primaryCategoryId: installation, title: "Кронштейн REHAU" })),
+  brands: [{ id: "rehau", name: "REHAU", visibility: "catalog" }],
+  categories: [{ id: installation, parentId: null, slug: installation, status: "active", visibility: "catalog" }]
+};
+const selection = new PublicVisibilityCatalogDataSource({
+  source: new LocalCatalogDataSource({ snapshotProvider: () => installationSnapshot, publicOnly: true }),
+  productIds: PUBLIC_PRODUCT_IDS, brandIds: PUBLIC_BRAND_IDS, brandCategoryScopes: PUBLIC_BRAND_CATEGORY_SCOPES
+});
+assert.equal((await selection.loadBootstrap()).categoryCounts[installation], PUBLIC_PRODUCT_IDS.length);
+const entries = await selection.listProducts({ scopeBrand: "rehau", scopeCategory: installation });
+assert.deepEqual(entries.products.map(item => item.id).sort(), [...PUBLIC_PRODUCT_IDS].sort());
+assert.equal((await selection.loadFacets({ scopeBrand: "rehau" })).categoryCounts[installation], PUBLIC_PRODUCT_IDS.length);
+assert.equal((await selection.search("Кронштейн")).totalProducts, PUBLIC_PRODUCT_IDS.length);
+assert.equal(await selection.getProductById("rehau-unreviewed"), null);
+assert.equal(await selection.getProductBySlug("rehau-unreviewed"), null);
 
 console.log(JSON.stringify({ status: "ok", suite: "catalog-visibility-qa", publicBrands: PUBLIC_BRAND_IDS, scopedBrands: PUBLIC_BRAND_CATEGORY_SCOPES.map(scope => scope.brandId) }));

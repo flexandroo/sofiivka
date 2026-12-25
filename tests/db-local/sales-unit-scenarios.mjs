@@ -18,11 +18,14 @@ const staff = (db,sql,args=[]) => as(db,'authenticated',STAFF,sql,args);
 async function rejects(promise,pattern) { await assert.rejects(promise,pattern); }
 
 export async function run(db) {
-  const brand = await one(db,'select internal_id from public.brands order by stable_id limit 1');
-  const category = await one(db,'select internal_id from public.categories order by level desc,stable_id limit 1');
+  // Use a published scope. Alphabetically first records need not be available at checkout.
+  const fixture = await one(db,`select b.internal_id brand_id, c.internal_id category_id
+    from public.brands b cross join public.categories c
+    where b.status='active' and c.status='active' and public._storefront_visible(b.stable_id,c.stable_id)
+    order by c.level desc, b.stable_id, c.stable_id limit 1`);
   await db.query(`insert into public.products(legacy_id,sku,slug,title,short_title,model,brand_id,primary_category_id,amount,price_status,publication_status,sale_unit)
     values('unit-pipe','UNIT-M','unit-pipe','Труба тестова','Труба','UNIT-M',$1,$2,100,'known','published','m'),
-    ('unit-piece','UNIT-PC','unit-piece','Муфта тестова','Муфта','UNIT-PC',$1,$2,50,'known','published','piece')`,[brand.internal_id,category.internal_id]);
+    ('unit-piece','UNIT-PC','unit-piece','Муфта тестова','Муфта','UNIT-PC',$1,$2,50,'known','published','piece')`,[fixture.brand_id,fixture.category_id]);
   await db.query(`insert into auth.users(id,email,email_confirmed_at)values($1,'unit-staff@example.test',now()),($2,'unit-customer@example.test',now())`,[STAFF,CUSTOMER]);
   await db.query("insert into public.admin_profiles(user_id,name,role)values($1,'Менеджер одиниць','manager')",[STAFF]);
 
@@ -79,9 +82,20 @@ export async function run(db) {
     lines:[{productId:'unit-pipe',quantity:3,saleUnit:'piece'}]}]);
   assert.equal(manualMetres.items[0].saleUnit,'m');assert.equal(Number(manualMetres.items[0].lineTotal),300);
 
+  // Area prices must reach CRM and checkout as area even when the client sends a different unit.
+  await db.exec("update public.products set sale_unit='m2' where legacy_id='unit-pipe'");
+  const areaOrder = await as(db,'authenticated',CUSTOMER,'select public.crm_submit_order($1) r',[
+    {...checkout, name:'Площа тест', phone:'0675558106', items:[{id:'unit-pipe',quantity:2,saleUnit:'m'}]}]);
+  assert.equal(areaOrder.accepted,true);
+  const areaDetail = await staff(db,'select public.admin_crm_get_order($1) r',[areaOrder.number]);
+  assert.equal(areaDetail.items[0].saleUnit,'m2');
+  assert.equal(Number(areaDetail.items[0].lineTotal),200);
+  await db.exec("update public.products set sale_unit='m' where legacy_id='unit-pipe'");
+  assert.equal((await staff(db,'select public.admin_crm_get_order($1) r',[areaOrder.number])).items[0].saleUnit,'m2');
+
   // Defaults, constraints and API permissions remain backwards compatible.
   await db.query(`insert into public.products(legacy_id,sku,slug,title,short_title,model,brand_id,primary_category_id)
-    values('unit-default','UNIT-DEFAULT','unit-default','Типовий товар','Товар','UNIT-DEFAULT',$1,$2)`,[brand.internal_id,category.internal_id]);
+    values('unit-default','UNIT-DEFAULT','unit-default','Типовий товар','Товар','UNIT-DEFAULT',$1,$2)`,[fixture.brand_id,fixture.category_id]);
   assert.equal((await one(db,"select sale_unit from public.products where legacy_id='unit-default'")).sale_unit,'piece');
   await rejects(db.exec("update public.products set sale_unit='roll' where legacy_id='unit-pipe'"),/check constraint/);
   await rejects(staff(db,'select public.admin_crm_create_order($1) r',[{name:'Дробова кількість',phone:'0675558103',delivery:'pickup',lines:[{productId:'unit-pipe',quantity:1.5}]}]),/цілим числом/);

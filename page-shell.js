@@ -394,7 +394,7 @@
       + `<div class="cart-item__price">${cartLinePriceMarkup(linePrice(p), q, p)}</div></article>`;
   }
   function cartLinePriceMarkup(price, q, product) {
-    return `<strong>${price === null ? "Ціну уточнюйте" : money(price * q)}</strong>${price !== null && (q > 1 || salesUnits.code(product) === "m") ? `<span>${salesUnits.price(price, product, money)} × ${salesUnits.quantityLabel(q, product)}</span>` : ""}`;
+    return `<strong>${price === null ? "Ціну уточнюйте" : money(price * q)}</strong>${price !== null && (q > 1 || salesUnits.code(product) !== "piece") ? `<span>${salesUnits.price(price, product, money)} × ${salesUnits.quantityLabel(q, product)}</span>` : ""}`;
   }
   function cartSummaryRows(totals) {
     return `<div><dt>Товари, ${totals.quantityLabel}</dt><dd>${totals.total ? money(totals.total) : "—"}</dd></div>${totals.unpriced ? `<div><dt>Ціна за запитом</dt><dd>${totals.unpriced} поз.</dd></div>` : ""}<div><dt>Доставка</dt><dd>після уточнення</dd></div><div class="order-summary__total"><dt>До оплати</dt><dd>${totalLabel(totals)}</dd></div>`;
@@ -407,7 +407,7 @@
     return lines.map(([id, quantity]) => {
       const product = productById(id);
       const sku = (displaySku(product) || String(id)).replace(/[\r\n\t]/g, " ").trim();
-      const unit = salesUnits.code(product) === "m" ? "м" : "шт.";
+      const unit = salesUnits.label(product);
       const title = String(product.title || "").replace(/\s+/g, " ").trim().slice(0, 150);
       return [sku, quantity, unit + " · " + title].join("\t");
     }).join("\n");

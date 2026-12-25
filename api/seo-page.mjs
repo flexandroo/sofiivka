@@ -5,6 +5,7 @@
 // page as before and replaces this markup.
 //
 // A temporary data failure keeps the shell available for the browser and gives crawlers a retryable response.
+import salesUnits from "../catalog/sales-units.js";
 import legacyCatalogRouting from "../catalog/routing.js";
 import sourceMappings from "../catalog/source-mappings.js";
 import categoryEditorial from "../catalog/category-editorial.js";
@@ -108,7 +109,7 @@ function categoryCrumbs(taxonomy, category, fullNames = false) {
 }
 
 function priceLabel(pricing) {
-  if (knownPrice(pricing)) return `${money(pricing.amount)}${pricing.unit === "m" ? "/м" : ""}`;
+  if (knownPrice(pricing)) return salesUnits.price(pricing.amount, pricing.unit, money);
   return "Ціну уточнюйте";
 }
 
@@ -266,9 +267,9 @@ export function renderProduct({ product, relatedProducts = [], bootstrap, origin
       "@type": "Offer", url, price: String(price), priceCurrency: pricing.currency || "UAH",
       itemCondition: "https://schema.org/NewCondition",
       seller: { "@id": `${origin}/#organization` },
-      ...(pricing.unit === "m" ? { priceSpecification: {
+      ...(salesUnits.code(pricing.unit) !== "piece" ? { priceSpecification: {
         "@type": "UnitPriceSpecification", price: String(price), priceCurrency: pricing.currency || "UAH",
-        referenceQuantity: { "@type": "QuantitativeValue", value: 1, unitText: "м" }
+        referenceQuantity: { "@type": "QuantitativeValue", value: 1, unitText: salesUnits.label(pricing.unit) }
       } } : {}),
       ...(availability ? { availability: `https://schema.org/${availability}` } : {})
     } } : {})

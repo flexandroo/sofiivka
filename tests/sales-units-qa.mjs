@@ -6,9 +6,10 @@ import { renderProduct } from "../api/seo-page.mjs";
 const read = file => fs.readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
 const pipe = { id: "pipe", sku: "11111111001", slug: "pipe", title: "Труба REHAU 100 м", brandId: "rehau", brand: "REHAU", primaryCategoryId: "pipes", price: 100, pricing: { amount: 100, oldAmount: null, currency: "UAH", priceStatus: "known", unit: "m" }, inventory: { status: "unknown" }, publicationStatus: "published", normalizedAttributes: {}, images: [], source: {} };
 const piece = { ...pipe, id: "fitting", sku: "11111111002", slug: "fitting", title: "Муфта REHAU", price: 50, pricing: { amount: 50, oldAmount: null, currency: "UAH", priceStatus: "known" } };
+const mat = { ...pipe, id: "mat", title: "Мат REHAU Varionova", pricing: { ...pipe.pricing, unit: "m2" } };
 const storage = new Map([["sofievka-cart", JSON.stringify({ pipe: 3 })]]);
 function sandbox() {
-  const context = vm.createContext({ console, URL, URLSearchParams, Intl, setTimeout: () => 0, clearTimeout() {}, requestAnimationFrame() {}, location: { search: "", pathname: "/cart", href: "https://example.test/cart", origin: "https://example.test" }, localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) }, document: { body: { dataset: { page: "unit-test" } }, documentElement: { classList: { add() {} } }, hidden: true, querySelector: () => null, querySelectorAll: () => [], addEventListener() {} }, window: { setTimeout: () => 0, sofievkaCatalog: { products: [pipe, piece], brands: [], attributeSchema: {}, attributeDefinitions: {}, productUrl: p => `/product/${p.slug}`, brandUrl: id => `/brands/${id}`, slugify: x => x, valueLabel: (d, v) => String(v) } } });
+  const context = vm.createContext({ console, URL, URLSearchParams, Intl, setTimeout: () => 0, clearTimeout() {}, requestAnimationFrame() {}, location: { search: "", pathname: "/cart", href: "https://example.test/cart", origin: "https://example.test" }, localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) }, document: { body: { dataset: { page: "unit-test" } }, documentElement: { classList: { add() {} } }, hidden: true, querySelector: () => null, querySelectorAll: () => [], addEventListener() {} }, window: { setTimeout: () => 0, sofievkaCatalog: { products: [pipe, piece, mat], brands: [], attributeSchema: {}, attributeDefinitions: {}, productUrl: p => `/product/${p.slug}`, brandUrl: id => `/brands/${id}`, slugify: x => x, valueLabel: (d, v) => String(v) } } });
   vm.runInContext(read("catalog/sales-units.js"), context);
   return context;
 }
@@ -72,6 +73,21 @@ const adapter = ctx.window.sofievkaProductLegacyAdapter.createLegacyAdapter({ ta
 assert.equal(adapter.adaptProduct(pipe, {}).pricing.unit, "m");
 assert.equal(adapter.adaptProduct(piece, {}).pricing.unit, "piece");
 
+const matView = { ...view, product: mat };
+assert.equal(units.code({ sale_unit: "m2" }), "m2");
+assert.equal(units.label({ saleUnit: "m2" }), "м²");
+assert.equal(units.basket([{ product: pipe, quantity: 2 }, { product: mat, quantity: 3 }]).label, "2 поз.");
+assert.equal(h.cartTotals([["mat", 3]]).quantityLabel, "3 м²");
+assert.match(h.cartLineMarkup("mat", 1), /100 грн\/м² × 1 м²/);
+assert.match(h.cartLineMarkup("mat", 3), /aria-label="Кількість, м²"/);
+assert.match(h.checkoutItemsMarkup([["mat", 3]]), /3 м² × 100 грн\/м²/);
+assert.match(h.renderPdpPurchase(matView), /class="pdp-unit">м²</);
+assert.match(h.renderPdpMobileBuybar(matView), /100 грн\/м²/);
+assert.match(ctx.window.sofievkaCatalogUI.renderProductCard(mat), /100 грн\/м²/);
+assert.equal(adapter.adaptProduct(mat, {}).pricing.unit, "m2");
+const areaPage = renderProduct({ product: mat, bootstrap: { categories: [], brands: [] }, origin: "https://example.test" });
+assert.match(areaPage.body, /100 грн\/м²/);
+assert.match(JSON.stringify(areaPage), /"unitText":"м²"/);
 const ssr = renderProduct({ product: pipe, bootstrap: { categories: [], brands: [] }, origin: "https://example.test" });
 assert.match(ssr.body, /100 грн\/м/);
 assert.ok(read("catalog-data.js").includes(read("catalog/sales-units.js").trim()), "Bundle contains shared helper");

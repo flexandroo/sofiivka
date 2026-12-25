@@ -28,6 +28,11 @@ const excluded = [
 const offers = [product, ...excluded.map((values, index) => ({ ...product, id: `excluded-${index}`, slug: `excluded-${index}`, ...values }))];
 const items = merchantItems({ products: offers, categories }, origin);
 assert.equal(items.length, 1);
+for (const [unit, label] of [["m", "1 m"], ["m2", "1 sqm"]]) {
+  const [measured] = merchantItems({ products: [{ ...product, pricing: { ...product.pricing, unit } }], categories }, origin);
+  assert.equal(measured.unit_pricing_measure, label);
+  assert.equal(measured.unit_pricing_base_measure, label);
+}
 assert.equal(items[0].id, product.id, "Merchant ID uses the same product identity as ecommerce events");
 assert.equal(items[0].link, `${origin}/product/valve-123`);
 assert.equal(items[0].price, "140.00 UAH");
