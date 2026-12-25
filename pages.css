@@ -169,6 +169,13 @@
   .cart-item__qty, .cart-item__price { align-self: center; }
   .cart-item__price strong { font-size: 16px; }
 }
+/* With less than 72 + 14 + 130 + 14 + 150 px, use the space under the
+   thumbnail for the quantity control so the price keeps its own column. */
+@container (max-width: 380px) {
+  .cart-item { grid-template-columns: 72px minmax(44px, 1fr) minmax(0, auto); grid-template-areas: "image info info" "qty qty price"; }
+  .cart-item__price { min-width: 0; }
+  .cart-item__price span { white-space: normal; text-wrap: balance; }
+}
 .order-summary { position: sticky; top: 112px; padding: 28px; border-radius: var(--radius-card); background: var(--graphite); color: #fff; }
 .order-summary h2 { font-size: 22px; }
 .order-summary dl { display: grid; gap: 12px; margin: 24px 0; color: rgba(255,255,255,.7); }
@@ -225,7 +232,8 @@
 }
 @media (max-width: 900px) {
   .header-actions a.header-action:not([data-cart]) { display: none; }
-  .page-hero__grid, .page-heading, .content-layout, .pdp__top, .contact-grid, .cart-layout, .checkout-layout { grid-template-columns: 1fr; }
+  .page-hero__grid, .page-heading, .content-layout, .pdp__top, .contact-grid, .checkout-layout { grid-template-columns: 1fr; }
+  .cart-layout { grid-template-columns: minmax(0, 1fr); }
   .contact-grid > div { padding-left: 0; padding-right: 0; }
   .contact-grid > div + div { border-left: 0; border-top: 1px solid var(--divider); }
   .page-hero__grid { align-items: start; }
@@ -238,6 +246,8 @@
 }
 @media (max-width: 640px) {
   .page-hero { padding: 38px 0 46px; }
+  .cart-layout .order-summary { padding: var(--gutter); }
+  .cart-layout .order-summary .button { white-space: normal; text-align: center; }
   .page-hero h1 { font-size: 38px; }
   .page-section { padding: 64px 0; }
   .contact-details { grid-template-columns: 1fr; }
