@@ -317,7 +317,18 @@ export function renderCategory({ category, products = [], minimumPricing, total 
   const canonical = absolute(path, origin);
   const crumbs = categoryCrumbs(taxonomy, category);
   const heading = clean(category.title || category.name);
-  const landing = categoryEditorial.landings[category.id];
+  // Use the same unfiltered counts as the navigation and sitemap. Share the
+  // result with the browser via ssr-category-guide, without mutating a guide
+  // used by subsequent requests when the assortment changes.
+  const guide = categoryEditorial.landings[category.id];
+  const landing = guide && bootstrap.categoryCounts ? {
+    ...guide,
+    links: guide.links.filter(([href]) => {
+      if (!href.startsWith("/catalog/")) return true;
+      const target = taxonomy.resolve(href.slice("/catalog/".length).split("/").map(safeDecode));
+      return target && Number(bootstrap.categoryCounts[target.id]) > 0;
+    })
+  } : guide;
   const intro = landing?.intro || clean(category.description || category.seo?.description);
   const description = clean(landing?.description || landing?.intro || category.seo?.description || intro || heading, 160);
   const fallbackTitle = landing?.title || `${heading} | ${SITE_NAME}`;

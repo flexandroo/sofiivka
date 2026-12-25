@@ -114,7 +114,7 @@
     const sections = landing.sections.map(([name, content]) => `<h3>${escapeHtml(name)}</h3><p>${escapeHtml(content)}</p>`).join("");
     const questions = landing.faq.map(([question, answer]) => `<details class="faq-item"><summary>${escapeHtml(question)}</summary><p>${escapeHtml(answer)}</p></details>`).join("");
     const links = landing.links.map(([href, label]) => `<li><a href="${escapeHtml(href)}">${escapeHtml(label)}</a></li>`).join("");
-    return `<h2>${escapeHtml(landing.heading)}</h2><div class="prose">${sections}<h3>Поширені запитання</h3>${questions}<ul>${links}</ul></div>`;
+    return `<h2>${escapeHtml(landing.heading)}</h2><div class="prose">${sections}<h3>Поширені запитання</h3>${questions}${links ? `<ul>${links}</ul>` : ""}</div>`;
   }
 
   // Keep all guides on the server. A visitor receives just the current guide,

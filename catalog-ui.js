@@ -484,19 +484,33 @@ window.sofievkaCatalogUIReady = (async function () {
     rehau: [
       ["water-heating-pipes", "Труби"], ["pipe-fittings", "Фітинги"], ["distribution-manifolds", "Колектори"],
       ["underfloor-heating", "Тепла підлога"], ["manifold-cabinets", "Колекторні шафи"],
+      ["heating-fittings", "Муфти, переходи й адаптери"], ["shutoff-valves", "Запірна арматура"],
       ["district-heating-pipes", "Труби для теплотрас"], ["district-heating-components", "Комплектуючі для теплотрас"]
     ],
     termojet: [["distribution-manifolds", "Розподільчі колектори"], ["manifolds-with-hydraulic-separator", "Колектори з гідророздільником"]]
   };
-  function brandCategoryLinks(brandId) {
-    const items = (brandCategories[brandId] || []).filter(([id]) => catalog.categoryById[id] && catalog.countForCategory(id) > 0);
-    if (!items.length) return "";
-    return `<nav class="catalog-subcategory-tabs" aria-label="Категорії виробника">${items.map(([id, title]) =>
-      `<a href="${escapeHtml(catalog.categoryUrl(id))}?brand=${encodeURIComponent(brandId)}">${escapeHtml(title)}</a>`).join("")}</nav>`;
+  function brandCategoryLinks(brandId, counts) {
+    return (brandCategories[brandId] || [])
+      .filter(([id]) => catalog.categoryById[id]?.status === "active" && counts.get(id) > 0)
+      .map(([id, title]) => `<a href="${escapeHtml(catalog.categoryUrl(id))}?brand=${encodeURIComponent(brandId)}">${escapeHtml(title)}</a>`).join("");
+  }
+
+  // Use the same brand-scoped counts as the category filter, including in local mode.
+  function brandCategoryFacet(brandId, counts, filters) {
+    const tabs = document.querySelector("[data-brand-categories]");
+    if (tabs) {
+      const links = brandCategoryLinks(brandId, counts);
+      tabs.innerHTML = links;
+      tabs.hidden = !links;
+      tabs.classList.toggle("catalog-subcategory-tabs", Boolean(links));
+      tabs.removeAttribute("aria-busy");
+    }
+    return facetGroup("category", "Категорія", counts, filters, { limit: 8, brandId });
   }
 
   function subcategoryMarkup(ctx) {
-    if (ctx.isBrand) return brandCategoryLinks(ctx.brand?.id);
+    if (ctx.isBrand) return brandCategories[ctx.brand?.id]
+      ? '<nav class="catalog-subcategory-tabs" data-brand-categories aria-busy="true" aria-label="Категорії виробника"></nav>' : "";
     if (ctx.notFound || !ctx.currentCategory) return "";
     const current = ctx.currentCategory;
     const hasChildren = catalog.availableCategories(current.id).length > 0;
@@ -649,7 +663,7 @@ window.sofievkaCatalogUIReady = (async function () {
   function renderFacets(ctx, baseProducts, filters, options = {}) {
     const groups = [];
     if (ctx.isBrand) {
-      groups.push(facetGroup("category", "Категорія", optionCounts(baseProducts, filters, "category"), filters, { limit: 8, brandId: ctx.brand?.id }));
+      groups.push(brandCategoryFacet(ctx.brand?.id, optionCounts(baseProducts, filters, "category"), filters));
     }
     if (!ctx.isBrand) groups.push(facetGroup("brand", "Бренд", optionCounts(baseProducts, filters, "brand"), filters, { search: true, limit: 8 }));
     if (options.pricesKnown !== false || priceFilterActive(filters)) groups.push(priceGroupMarkup(filters));
@@ -747,7 +761,7 @@ window.sofievkaCatalogUIReady = (async function () {
     };
     const renderScopedFacets = facets => {
       const groups = [];
-      if (ctx.isBrand) groups.push(facetGroup("category", "Категорія", countsMap(facets.categoryCounts, filters.values.category), filters, { limit: 8, brandId: ctx.brand?.id }));
+      if (ctx.isBrand) groups.push(brandCategoryFacet(ctx.brand?.id, countsMap(facets.categoryCounts, filters.values.category), filters));
       if (!ctx.isBrand) groups.push(facetGroup("brand", "Бренд", countsMap(facets.brandCounts, filters.values.brand), filters, { search: true, limit: 8 }));
       if (pricesKnown(facets) || priceFilterActive(filters)) groups.push(priceGroupMarkup(filters));
       groups.push(facetGroup("availability", "Наявність", countsMap(facets.availabilityCounts, filters.values.availability), filters, { limit: 4 }));
