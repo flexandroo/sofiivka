@@ -160,6 +160,61 @@ export function shortSeoTitle(title) {
   return text;
 }
 
+// Rebuild only recognizable import templates. Editors' descriptions remain
+// authoritative. Include complete facts, never a fragment of a specification.
+function catalogDescription({ product, summary, sku, label, status, category }) {
+  const name = clean(product.title);
+  const brand = product.brandId;
+  const imported = summary.startsWith(name + ". ") || summary.startsWith(name + ": ");
+  const hunter = brand === "hunter" && sku && summary.endsWith("артикул " + sku + ".") && summary.includes(" Hunter серії ");
+  const fitting = imported && ["rehau", "general-fittings", "valrom"].includes(brand)
+    && (/…$|Характеристики, фото|Технічні характеристики|розмір приєднання|документація/u.test(summary));
+  const boiler = imported && /: підтверджені характеристики, офіційні фото та документи /u.test(summary);
+  const generic = (summary === name + "." || summary === name)
+    || (imported && /: (характеристики, фото та допомога з підбором від ТД|офіційні характеристики, (?:функції|ціна), фото)/u.test(summary));
+  const pipe = imported && brand === "tweetop" && /Характеристики та документи виробника/u.test(summary);
+  if (!(hunter || fitting || boiler || generic || pipe)) return "";
+  const parts = [];
+  const length = () => parts.join(" ").length;
+  const add = value => {
+    if (!value || /…$/.test(value)) return;
+    const sentence = value.endsWith(".") ? value : value + ".";
+    if (length() + (parts.length ? 1 : 0) + sentence.length <= 158) parts.push(sentence);
+  };
+  if (hunter) {
+    add(summary.replace(" серії " + sku + ", артикул " + sku + ".", " " + sku + "."));
+  } else {
+    add(name.replace(/\s+,/g, ",").replace(/(\d) °/g, "$1°"));
+  }
+  if (!parts.length) return "";
+  if (sku && !parts[0].includes(sku)) add("Артикул " + sku);
+  if (label) add("Ціна " + label);
+  if (pipe) add(summary.slice(name.length + 2).split(". Характеристики")[0]);
+  if (fitting) {
+    const facts = summary.slice(name.length + 2).split(/\.\s+(?:Характеристики|Технічні характеристики|ТД «)/u)[0];
+    if (brand === "general-fittings") {
+      const finish = /(?:^|, )виконання ([^.…]+)/u.exec(facts)?.[1];
+      if (finish && !facts.endsWith("…") && !name.includes(finish)) add(finish);
+    }
+    if (brand === "rehau") {
+      for (const item of facts.split(/;\s*/)) {
+        const match = /^([^:]{2,45}): (.+)$/u.exec(item);
+        if (!match || /^(?:Інше|Ні|Так|[-–—])\.?$/iu.test(match[2]) || name.includes(match[2])) continue;
+        if (match[2].endsWith("…") || name.includes("DN " + match[2].replace(/ мм$/, ""))) continue;
+        add(item[0].toUpperCase() + item.slice(1).replace(": ", " — "));
+      }
+    }
+  }
+  if (length() < 120 && category?.title && !name.toLowerCase().includes(category.title.toLowerCase())) {
+    add("Розділ «" + category.title + "»");
+  }
+  if (length() < 120 && !label) {
+    add(status === "unknown" ? "Ціну й наявність уточнюйте в менеджера" : "Ціну уточнюйте в менеджера");
+  } else if (length() < 120 && status === "unknown") add("Наявність уточнюйте в менеджера");
+  if (length() < 120) add("Допоможемо з підбором у ТД «Софіївка»");
+  return parts.join(" ");
+}
+
 export function renderProduct({ product, relatedProducts = [], bootstrap, origin }) {
   const taxonomy = createTaxonomy(bootstrap.categories);
   const brand = (bootstrap.brands || []).find(item => item.id === product.brandId);
@@ -170,14 +225,14 @@ export function renderProduct({ product, relatedProducts = [], bootstrap, origin
   const price = knownPrice(pricing);
   const sku = displaySku(product);
   const label = price && pricing.currency === "UAH" ? priceLabel(pricing) : null;
-  const title = catalogProductTitle({ name: product.title, configured: shortSeoTitle(clean(product.seo?.title)),
-    model: clean(product.model), sku, price: label });
   const summary = clean(product.seo?.description || product.shortDescription || product.description || product.title);
-  const details = [summary];
+  const title = catalogProductTitle({ name: product.title, configured: shortSeoTitle(clean(product.seo?.title)),
+    model: clean(product.model), sku, price: label, brandId: product.brandId, brand: brand?.name, summary });
   const status = product.inventory?.status;
+  const details = [catalogDescription({ product, summary, sku, label, status, category }) || summary];
   const modelTemplate = product.model && summary.includes(product.model)
     && /: офіційні характеристики, застосування, фото та документи виробника\.$|: офіційно підтверджені технічні характеристики та документи\.$/.test(summary);
-  if (summary.length < 120 && (!product.seo?.description || (sku && summary.includes(sku)) || modelTemplate)) {
+  if (details[0] === summary && summary.length < 120 && (!product.seo?.description || (sku && summary.includes(sku)) || modelTemplate)) {
     const append = sentence => {
       if (details.join(" ").length + 1 + sentence.length <= 160) details.push(sentence);
     };

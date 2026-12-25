@@ -105,6 +105,41 @@ assert.equal(schema.brand.name, "Wilo");
     assert.ok(landing.body.includes(question.name) && landing.body.includes(question.acceptedAnswer.text));
   }
 }
+// An imported prefix may omit the only dimension distinguishing two variants.
+// Both priced and unpriced pages must retain their own identities.
+{
+  const prefix = "Каналізаційний фітинг REHAU Патрубок для сифону RAUPIANO PLUS прямий";
+  const variant = (sku, size, amount) => renderProduct({
+    product: {
+      ...product, brandId: "rehau", title: prefix + " DN " + size, sku,
+      seo: { title: prefix, description: prefix + " DN " + size + ". матеріал: Поліпропілен; колір: Білий. Характеристики, фото…" },
+      pricing: amount ? { amount, priceStatus: "known", currency: "UAH", unit: "m" } : { priceStatus: "unknown" },
+      inventory: { status: "unknown" }
+    }, bootstrap, origin
+  });
+  for (const amount of [null, 102]) {
+    const a = variant("11214141001", "50/40", amount);
+    const b = variant("11214141002", "50/50", amount);
+    assert.notEqual(a.title, b.title);
+    assert.notEqual(a.description, b.description);
+    assert.ok(a.title.length <= 60 && a.title.endsWith("11214141001"));
+    assert.ok(a.description.length <= 160 && a.description.includes("50/40"));
+    assert.equal(a.description.includes("102 грн/м"), !!amount);
+    assert.doesNotMatch(a.title + a.description, /…|менеджера.*менеджера/);
+  }
+  const hunter = renderProduct({ product: {
+    ...product, brandId: "hunter", title: "Hunter PGP-ADJ PGP-ADJ", sku: "PGP-ADJ",
+    seo: { title: "Hunter PGP-ADJ PGP-ADJ | ТД «Софіївка»", description: "Роторний дощувач Hunter серії PGP-ADJ, артикул PGP-ADJ." }
+  }, bootstrap, origin });
+  assert.match(hunter.title, /^Роторний дощувач Hunter PGP-ADJ —/);
+  assert.equal(hunter.description.match(/PGP-ADJ/g).length, 1);
+  const elbow = renderProduct({ product: {
+    ...product, brandId: "valrom", title: "Коліно каналізаційне VALROM KompactKit 110 мм 45 °", sku: "35230110045",
+    seo: { title: "Коліно каналізаційне VALROM KompactKit 110 мм…" }, pricing: { priceStatus: "on_request" }
+  }, bootstrap, origin });
+  assert.match(elbow.title, /110 мм 45 °/);
+  assert.doesNotMatch(elbow.title, /грн|…/);
+}
 // The quoted metre price has one explicit machine-readable basis, matching /м.
 // Piece/absent/unknown unit codes preserve the previous Offer without guesses.
 {
