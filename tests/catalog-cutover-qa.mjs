@@ -51,8 +51,37 @@ try {
     assert.match(html, /catalog-runtime-config\.js/);
     assert.doesNotMatch(html, /(?:products-data|water-catalog-data|termojet-products-data|wilo-products-data|grundfos-products-data|tekkhaus-products-data|tech-products-data|heating-brands-products-data|baxi-buderus-products-data|hunter-products-data)\.js/i);
     const configIndex = html.indexOf("catalog-runtime-config.js");
-    const firstRuntimeIndex = [html.indexOf("catalog-data.js"), html.indexOf("page-shell.js"), html.indexOf("script.js")].filter(index => index >= 0).sort((a, b) => a - b)[0];
+    const firstRuntimeIndex = ["catalog-data.js", "page-shell.js", "browse-shell.js", "script.js"].map(script => html.indexOf(script)).filter(index => index >= 0).sort((a, b) => a - b)[0];
     if (firstRuntimeIndex != null) assert.ok(configIndex >= 0 && configIndex < firstRuntimeIndex, `${name} selects the source after runtime loading`);
+  }
+
+  // Category, brand and product pages can share the same smaller download.
+  // Checkout and the full prerender still require their own renderers.
+  for (const env of ["local", "preview"]) {
+    const file = name => read(".cutover-test/" + env + "/" + name);
+    const compact = file("browse-shell.js");
+    const full = file("page-shell.js");
+    assert.ok(Buffer.byteLength(compact) < 0.75 * Buffer.byteLength(full));
+    assert.match(compact, /pdp-gallery/);
+    assert.match(compact, /sofievkaCatalogUI/);
+    assert.doesNotMatch(compact, /data-checkout-error/);
+    assert.match(full, /data-checkout-error/);
+    const paths = new Set();
+    for (const name of ["brand", "catalog", "product"]) {
+      const html = file(name + ".html");
+      const scripts = [...html.matchAll(/<script src="(\/browse-shell\.js\?v=[a-f0-9]+)"/g)];
+      assert.equal(scripts.length, 1, name);
+      assert.match(html, /data-page-frame/, name + " keeps its header and footer before hydration");
+      assert.match(html, /href="\/assets\/fonts\/Manrope-4\.504-uk\.woff2" as="font"/);
+      assert.doesNotMatch(html, /src="\/page-shell\.js/);
+      paths.add(scripts[0][1]);
+    }
+    assert.equal(paths.size, 1);
+    for (const name of ["checkout", "cart", "contact", "account", "search"]) {
+      const html = file(name + ".html");
+      assert.match(html, /src="\/page-shell\.js\?v=/);
+      assert.doesNotMatch(html, /src="\/browse-shell\.js/);
+    }
   }
 
   const runtimeConfig = read(".cutover-test/preview/catalog-runtime-config.js");

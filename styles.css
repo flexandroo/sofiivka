@@ -39,6 +39,53 @@
   font-display: swap;
 }
 
+/* The five existing static faces cover other characters. Share one download
+   for Ukrainian, basic Latin and symbols, keeping the same weight selection
+   (e.g. 750 maps to 800). Manrope 4.504, SIL OFL, assets/fonts/OFL.txt.
+   Source: google/fonts@8f9a401dbb3793e0d1264b15d96aa253f05280f5
+   pyftsubset Manrope[wght].ttf --unicodes=U+0000-00FF,U+0400-04FF,U+2000-22FF
+   --flavor=woff2 --output-file=Manrope-4.504-uk.woff2 */
+@font-face {
+  font-family: "Manrope";
+  src: url("assets/fonts/Manrope-4.504-uk.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0400-04FF, U+2000-22FF;
+}
+@font-face {
+  font-family: "Manrope";
+  src: url("assets/fonts/Manrope-4.504-uk.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0400-04FF, U+2000-22FF;
+}
+@font-face {
+  font-family: "Manrope";
+  src: url("assets/fonts/Manrope-4.504-uk.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0400-04FF, U+2000-22FF;
+}
+@font-face {
+  font-family: "Manrope";
+  src: url("assets/fonts/Manrope-4.504-uk.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0400-04FF, U+2000-22FF;
+}
+@font-face {
+  font-family: "Manrope";
+  src: url("assets/fonts/Manrope-4.504-uk.woff2") format("woff2");
+  font-weight: 800;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0400-04FF, U+2000-22FF;
+}
+
 :root {
   color-scheme: light;
   --yellow: #ffc808;

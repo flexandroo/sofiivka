@@ -519,7 +519,7 @@ window.sofievkaCatalogUIReady = (async function () {
     const title = ctx.currentCategory?.name || ctx.section.title;
     const landing = window.sofievkaCategoryEditorial?.landings[ctx.currentCategory?.id];
     if (landing && total > 0) {
-      return `<section class="catalog-intro catalog-intro--editorial"><div class="container">${breadcrumb(ctx)}<div class="catalog-intro__line"><div><h1>${escapeHtml(title)}</h1><p>${escapeHtml(landing.intro)}</p></div></div></div></section>`;
+      return window.sofievkaCategoryEditorial.introMarkup(title, landing.intro, breadcrumb(ctx), escapeHtml);
     }
     return `<section class="catalog-intro"><div class="container">${breadcrumb(ctx)}<h1 class="sr-only">${escapeHtml(title)}</h1></div></section>`;
   }

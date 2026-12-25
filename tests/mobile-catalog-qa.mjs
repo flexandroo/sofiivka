@@ -27,6 +27,23 @@ assert.deepEqual(JSON.parse(JSON.stringify(window.sofievkaCategoryEditorial.land
 assert.equal(window.sofievkaCategoryEditorial.landings["heat-pumps"], undefined);
 assert.doesNotMatch(applyToShell(html, page), /id="ssr-first-listing"/);
 
+// A framed category must show its final heading and intro before JavaScript,
+// without leaving a duplicate H1 for readers with JavaScript turned off.
+const frame = '<html><head></head><body><div data-page-root data-page-frame><main><div class="container page-frame" aria-hidden="true"></div><!--first-paint--></main></div></body></html>';
+const initial = applyToShell(frame, page);
+assert.equal(initial.match(/<h1>/g)?.length, 1);
+assert.ok(initial.includes('<h1>Газові котли</h1>'));
+assert.ok(initial.indexOf('<h1>') < initial.indexOf('<div class="container page-frame"'));
+assert.ok(initial.indexOf('<h1>') < initial.indexOf('<section class="ssr-page">'));
+assert.ok(initial.includes('<nav class="catalog-breadcrumbs"'));
+assert.ok(initial.includes('<p>' + editorial.landings[category.id].intro + '</p>'));
+assert.ok(initial.includes('id="schema-faq"'));
+assert.ok(initial.includes('id="ssr-category-guide"'));
+const filtered = applyToShell(frame, renderCategory({ ...input, filtered: true }));
+assert.equal(filtered.match(/<h1>/g)?.length, 1);
+assert.doesNotMatch(filtered, /catalog-intro--editorial/);
+assert.ok(filtered.indexOf('<h1>') > filtered.indexOf('<section class="ssr-page">'));
+
 const calls = [];
 const client = { rpc: async name => {
   calls.push(name);

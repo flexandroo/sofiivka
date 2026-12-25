@@ -99,7 +99,7 @@ export async function framePages({ outputDirectory, siteUrl, log = () => {} }) {
       const html = await fs.readFile(file, "utf8");
       const page = html.match(/<body\b[^>]*\bdata-page="([^"]+)"/)?.[1];
       // Only pages still left empty: the company pages already carry their full first paint.
-      if (!page || !ROOT_PATTERN.test(html) || !/page-shell\.js/.test(html)) continue;
+      if (!page || !ROOT_PATTERN.test(html) || !/(?:page|browse)-shell\.js/.test(html)) continue;
       try {
         const { header, footer } = await renderPage({ page, siteUrl, scripts, frame: true });
         if (!/<header\b/.test(header) || !/<footer\b/.test(footer)) throw new Error("page-shell returned no header or footer");

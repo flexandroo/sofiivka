@@ -6,6 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
+import { merchantId } from "../api/merchant-feed.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = relative => fs.readFileSync(path.join(root, relative), "utf8");
@@ -135,6 +136,11 @@ page.api.trackCommerce("purchase", [{ product, quantity: 2 }], { number: 1001, t
 page.api.trackCommerce("purchase", [{ product, quantity: 2 }], { number: 1001, total: 225, currency: "UAH" });
 assert.equal(page.window.dataLayer.filter(entry => entry.event === "purchase").length, 1, "purchase uses server transaction identity once");
 assert.equal(page.window.dataLayer.find(entry => entry.event === "purchase").ecommerce.value, 225, "purchase reports the server total after discount");
+const longId = "termojet-new_truba-termojet-pe-rt-16-2-6-bar-70-c-500m";
+const longItem = { ...product, id: longId };
+page.api.trackCommerce("add_to_cart", [{ product: longItem, quantity: 1 }]);
+assert.equal(page.window.dataLayer.at(-1).ecommerce.items[0].item_id, merchantId(longId));
+assert.equal(longItem.id, longId, "analytics must not mutate order IDs");
 assert.deepEqual(consentCommands(page.window), []);
 assert.equal(page.banner(), null);
 

@@ -38,10 +38,49 @@ const xml = merchantXml(items, origin).join("");
 assert.match(xml, /<g:title>Клапан моделі A&amp;B<\/g:title>/);
 assert.match(xml, /<g:product_type>Опалення &amp; вода &gt; Клапани<\/g:product_type>/);
 assert.doesNotMatch(xml, /<g:(?:gtin|mpn)>/);
+assert.doesNotMatch(xml, /<g:google_product_category>/, "no guesses for unknown sections");
 for (const [ean, expected] of [["5712608550331", "5712608550331"], ["5712608550332", undefined]]) {
   const coded = merchantItems({ products: [{ ...product, ean }], categories }, origin);
   assert.equal(coded[0].gtin, expected);
 }
+
+const exportProduct = (fields, category = "borehole-pumps") => merchantItems({
+  products: [{ ...product, primaryCategoryId: category, ...fields }],
+  categories: [{ ...categories[1], id: category, parentId: null }]
+}, origin)[0];
+const pump = exportProduct({ brandId: "wilo", sku: "6049339", brand: "Wilo" });
+assert.equal(pump.gtin, "4044966515679");
+assert.equal(pump.mpn, "6049339");
+assert.equal(pump.google_product_category, "500100");
+assert.match(merchantXml([pump], origin).join(""), /<g:google_product_category>500100<\/g:google_product_category>/);
+assert.equal(exportProduct({ brandId: "termojet", sku: "84040025" }).mpn, "84040025");
+assert.equal(exportProduct({ brandId: "tekk", sku: "1000003-48" }).mpn, "1000003-48");
+assert.equal(exportProduct({ brandId: "ecosoft", sku: "MO550MECOSTD" }).mpn, "MO550MECOSTD");
+assert.equal(exportProduct({ brandId: "unknown", sku: "6049339" }).mpn, undefined);
+assert.equal(exportProduct({ brandId: "wilo", sku: "6049339-variant" }).gtin, undefined);
+assert.equal(exportProduct({ brandId: "termojet", sku: "TJ-new_internal_record" }).mpn, undefined);
+assert.equal(exportProduct({ brandId: "termojet", sku: "TJ-new_truba-termojet-pe-rt-16-2-6-bar-70-c-500m" }).mpn, "520472");
+assert.equal(exportProduct({ mpn: "A".repeat(71) }).mpn, undefined);
+assert.equal(exportProduct({ mpn: "AB-21" }).mpn, "AB-21");
+assert.equal(exportProduct({ ean: "2000000000008" }).gtin, undefined, "restricted ranges are not global identifiers");
+assert.equal(exportProduct({ title: "Скоба до такера Termojet" }, "underfloor-heating").google_product_category, "2380");
+assert.equal(exportProduct({ title: "Труба Termojet" }, "underfloor-heating").google_product_category, "2216");
+const oversized = [
+  ...[200, 300, 500].map(size => "termojet-new_pidlogove-kriplennh-radiatoriv-krn-" + size),
+  "termojet-new_truba-termojet-pe-rt-16-2-6-bar-70-c-500m"
+].map((id, i) => ({ ...product, id, slug: "stable-" + i }));
+const extended = merchantItems({ products: [product, ...oversized], categories }, origin);
+assert.equal(extended.length, 5);
+assert.deepEqual(extended[0], items[0]);
+assert.equal(new Set(extended.map(({ id }) => id)).size, 5);
+for (const [i, item] of oversized.entries()) {
+  assert.ok(item.id.length > 50 && extended[i + 1].id.length <= 50);
+  assert.equal(extended[i + 1].link, origin + "/product/" + item.slug);
+}
+const conflicting = { ...product, id: extended[1].id };
+const unique = merchantItems({ products: [oversized[0], conflicting], categories }, origin);
+assert.equal(unique.length, 1);
+assert.equal(unique[0].link, items[0].link, "preserve the original holder of a conflicting ID");
 
 // Large paginated feeds remain ordered and reject a release change in mid-read.
 const fixture = Array.from({ length: 300 }, (_, index) => ({ ...product, id: `test-${index}`, slug: `test-${index}` }));

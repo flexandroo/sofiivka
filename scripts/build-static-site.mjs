@@ -152,6 +152,9 @@ for (const entry of await fs.readdir(outputDirectory, { withFileTypes: true })) 
   // page-shell.js loads brands-data.js, catalog-data.js and catalog-ui.js one after another before it renders;
   // preloading them (same URLs, stamped below) lets the browser fetch all three in parallel with page-shell.js.
   const hints = [];
+  if (["catalog", "product", "brand"].includes(pageName)) {
+    hints.push('<link rel="preload" href="/assets/fonts/Manrope-4.504-uk.woff2" as="font" type="font/woff2" crossorigin>');
+  }
   if (/page-shell\.js/i.test(html) && /data-page-root/i.test(html)) {
     for (const script of ["/brands-data.js", "/catalog-data.js", "/catalog-ui.js"]) {
       if (!new RegExp(`<script\\b[^>]*\\bsrc=["'][^"']*${script.slice(1).replace(".", "\\.")}`, "i").test(html)) hints.push(`<link rel="preload" as="script" href="${script}?v=1">`);
@@ -191,6 +194,27 @@ if (!skipMinify) {
     minified.bytesBefore += Buffer.byteLength(code);
     minified.bytesAfter += Buffer.byteLength(result.code);
     await fs.writeFile(filePath, result.code, "utf8");
+  }
+}
+
+// Category, brand and product pages share one cached shell. Resolve their
+// renderer registry at build time so esbuild can drop checkout, company pages,
+// etc. The source IIFE must be rewrapped by esbuild for top-level tree shaking.
+if (!skipMinify) {
+  const sourceCode = await fs.readFile(path.join(root, "page-shell.js"), "utf8");
+  const body = /^\s*\(function \(\) \{([\s\S]+)\}\)\(\);\s*$/.exec(sourceCode)?.[1];
+  if (!body || !body.includes("otherPages:")) throw new Error("Missing page-shell.js wrapper or page groups");
+  const { code } = await transform(body, {
+    loader: "js", format: "iife", dropLabels: ["otherPages"], treeShaking: true,
+    minify: true, charset: "utf8", legalComments: "none"
+  });
+  await fs.writeFile(path.join(outputDirectory, "browse-shell.js"), code, "utf8");
+  for (const page of ["catalog", "product", "brand"]) {
+    const file = path.join(outputDirectory, page + ".html");
+    const html = await fs.readFile(file, "utf8");
+    const next = html.replace('src="/page-shell.js', 'src="/browse-shell.js');
+    if (next === html) throw new Error("Missing shell for " + page);
+    await fs.writeFile(file, next, "utf8");
   }
 }
 

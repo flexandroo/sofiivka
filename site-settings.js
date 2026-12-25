@@ -372,8 +372,10 @@
       const brand = typeof product.brand === "string" ? product.brand : product.brandName
         || window.sofievkaCatalog?.brands?.find(brand => brand.id === product.brandId)?.name;
       const category = product.primaryCategoryName || window.sofievkaCatalog?.categoryById?.[product.primaryCategoryId]?.name;
+      // Merchant Center caps offer IDs at 50. Match merchantId() in api/merchant-feed.mjs.
+      const id = String(product.id);
       return [{
-        item_id: String(product.id), item_name: product.title,
+        item_id: id.length > 50 ? id.replace(/^termojet-new_/, "tj-new_") : id, item_name: product.title,
         ...(brand ? { item_brand: brand } : {}),
         ...(category ? { item_category: category } : {}),
         ...(Number.isFinite(price) && price > 0 ? { price } : {}),

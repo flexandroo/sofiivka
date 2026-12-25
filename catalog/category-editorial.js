@@ -105,6 +105,11 @@
     }
   };
 
+  // Render the same opening lines on the server and after the filters load.
+  function introMarkup(heading, intro, breadcrumbs, escapeHtml) {
+    return `<section class="catalog-intro catalog-intro--editorial"><div class="container">${breadcrumbs}<div class="catalog-intro__line"><div><h1>${escapeHtml(heading)}</h1><p>${escapeHtml(intro)}</p></div></div></div></section>`;
+  }
+
   function markup(landing, escapeHtml) {
     const sections = landing.sections.map(([name, content]) => `<h3>${escapeHtml(name)}</h3><p>${escapeHtml(content)}</p>`).join("");
     const questions = landing.faq.map(([question, answer]) => `<details class="faq-item"><summary>${escapeHtml(question)}</summary><p>${escapeHtml(answer)}</p></details>`).join("");
@@ -123,7 +128,7 @@
       landings[id] = guide;
     }
   }
-  const editorial = { landings, markup };
+  const editorial = { landings, markup, introMarkup };
   if (typeof module !== "undefined" && module.exports) module.exports = editorial;
   else window.sofievkaCategoryEditorial = editorial;
 })();

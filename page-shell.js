@@ -22,30 +22,20 @@
   let WATER_PRODUCTS = Array.isArray(WATER.products) && WATER.products.length
     ? WATER.products
     : BASE_PRODUCTS.filter(product => product.category === "water");
+  // The category, brand and product bundle drops only the blocks labelled
+  // otherPages at build time. The full shell and source retain all pages.
   const PAGES = {
-    brand: renderBrandExtended,
-    solutions: renderSolutions,
-    services: renderServices,
-    contact: renderContact,
-    delivery: () => renderArticle("Доставка й оплата", "Умови отримання замовлення", deliveryContent(), "Доставка по Україні", "Точні строки та вартість менеджер підтверджує після перевірки складу й габаритів."),
-    warranty: () => renderArticle("Гарантія та сервіс", "Підтримка після покупки", warrantyContent(), "Потрібна діагностика?", "Підготуйте модель, серійний номер і документ про покупку — так ми швидше визначимо наступний крок."),
-    about: renderAbout,
-    faq: renderFaq,
-    partnership: renderPartnership,
+    catalog: renderCatalogSystem,
+    brand: renderBrandSystem,
+    product: renderProductMaster
+  };
+  otherPages: Object.assign(PAGES, {
     privacy: () => renderLegal("Політика конфіденційності", privacyContent()),
     terms: () => renderLegal("Умови користування", termsContent()),
-    returns: () => renderArticle("Обмін і повернення", "Зрозумілий порядок дій", returnsContent(), "Потрібно оформити звернення?", "Не встановлюйте та не використовуйте товар, якщо помітили невідповідність або пошкодження."),
-    blog: renderBlog,
-    portfolio: renderPortfolio,
     cart: renderCart,
     checkout: renderCheckout,
     favorites: renderFavorites,
-    account: renderAccount
-  };
-
-  Object.assign(PAGES, {
-    catalog: renderCatalogSystem,
-    brand: renderBrandSystem,
+    account: renderAccount,
     solutions: renderSolutionsExtended,
     services: renderServicesExtended,
     contact: renderContactExtended,
@@ -61,7 +51,6 @@
     buyers: renderBuyersExtended,
     search: renderSearchExtended,
     compare: renderCompareExtended,
-    product: renderProductMaster,
     "not-found": renderNotFound,
     heating: () => renderCatalogSystem("heating"),
     "water-supply": () => renderCatalogSystem("water-supply"),
@@ -859,9 +848,11 @@
   }
   function updateCounts(){ const summary=salesUnits.basket(Object.entries(cart()).map(([id,quantity])=>({product:productById(id),quantity}))); document.querySelectorAll("[data-cart-count]").forEach(x=>x.textContent=summary.count); document.querySelectorAll("[data-cart]").forEach(x=>x.setAttribute("aria-label",`Кошик, ${summary.label}`)); document.querySelectorAll("[data-fav-count]").forEach(x=>x.textContent=favorites().length); }
   function bindPage(name){ if(name==="catalog"){const params=new URLSearchParams(location.search);let category=params.get("category")||"all";const query=(params.get("q")||"").toLocaleLowerCase("uk");const pills=[...document.querySelectorAll("[data-category]")];const render=()=>{const brands=[...document.querySelectorAll("[data-brand-filter]:checked")].map(x=>x.value);const result=PRODUCTS.filter(p=>(category==="all"||p.category===category)&&(!brands.length||brands.includes(p.brand))&&(!query||`${p.brand} ${p.model} ${p.code}`.toLocaleLowerCase("uk").includes(query)));document.querySelector("[data-catalog-products]").innerHTML=result.length?result.map(productCard).join(""):`<div class="catalog-empty"><h2>Нічого не знайдено</h2><p>Спробуйте іншу категорію або очистіть фільтри.</p></div>`;document.querySelector("[data-result-count]").textContent=result.length;pills.forEach(b=>b.classList.toggle("is-active",b.dataset.category===category));};pills.forEach(b=>b.addEventListener("click",()=>{category=b.dataset.category;render();}));document.querySelectorAll("[data-brand-filter]").forEach(x=>x.addEventListener("change",render));document.querySelector("[data-filter-toggle]")?.addEventListener("click",()=>document.querySelector("[data-filter]")?.classList.toggle("is-open"));render();}
-    if(name==="cart") bindCartPage();
-    if(name==="checkout") bindCheckout();
-    if(name==="account") bindAccountPage();
+    otherPages: {
+      if(name==="cart") bindCartPage();
+      if(name==="checkout") bindCheckout();
+      if(name==="account") bindAccountPage();
+    }
     bindLeadForms(); }
   function siteNavLink(href, label, pages) {
     const active = pages.includes(page);
@@ -1739,10 +1730,10 @@
   const COMPANY_PROJECTS = [
     ["/assets/images/projects/logistic-center.webp", "Логістичний центр, понад 30 000 м²", "Київ. Котельня на трьох котлах Viessmann по 1250 кВт із пальниками Weishaupt."],
     ["/assets/images/projects/office-logistic.webp", "Офісно-логістичний центр, понад 20 000 м²", "Київ. Чотири котли Viessmann по 750 кВт із пальниками Weishaupt."],
-    ["/assets/images/projects/airport.webp", "Житомирський аеропорт", "Конденсаційні котли BAXI, радіатори й тепловентилятори Proton."],
+    ["/assets/images/projects/airport.webp", "Житомирський аеропорт", "Конденсаційні <a href='/brands/baxi'>котли BAXI</a>, радіатори й тепловентилятори Proton."],
     ["/assets/images/projects/domashniy.webp", "ЖК «Домашній-1»", "Житомир, понад 400 квартир. Опалення на котлах Nova Florida, сервіс усього комплексу."],
-    ["/assets/images/projects/cathedral.webp", "Спасо-Преображенський собор", "Житомир. Твердопаливні котли Altep і SWaG, сталеві радіатори."],
-    ["/assets/images/projects/agromat.webp", "Магазин «Агромат»", "Київ. Два пелетні котли OXI по 200 кВт: витрати на опалення зменшились уп’ятеро."]
+    ["/assets/images/projects/cathedral.webp", "Спасо-Преображенський собор", "Житомир. Твердопаливні <a href='/brands/altep'>котли Altep</a> і SWaG, сталеві радіатори."],
+    ["/assets/images/projects/agromat.webp", "Магазин «Агромат»", "Київ. Два <a href='/brands/oxi'>пелетні котли OXI</a> по 200 кВт: витрати на опалення зменшились уп’ятеро."]
   ];
   function projectListMarkup() {
     return `<ul class="co-projects">${COMPANY_PROJECTS.map(([image, name, work]) => `<li><img src="${image}" alt="${name}: обладнання на об’єкті" width="1280" height="853" loading="lazy" decoding="async"><h3>${name}</h3><p>${work}</p></li>`).join("")}</ul>`;
@@ -1954,8 +1945,10 @@
       return;
     }
     if (name !== "catalog") bindPage(name);
-    if (name === "compare") bindCompare();
-    if (name === "contact") prefillProductRequest();
+    otherPages: {
+      if (name === "compare") bindCompare();
+      if (name === "contact") prefillProductRequest();
+    }
 
     if (name === "catalog") {
       document.querySelector('[data-filter-key="availability"]')?.closest(".filter-group")?.insertAdjacentHTML("afterend", `<div class="filter-group"><strong>Тип встановлення</strong><label><input type="checkbox" value="under-sink" data-filter-key="installation"> Під мийку</label></div>`);

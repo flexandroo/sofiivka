@@ -83,10 +83,11 @@ export function hasFilterParams(search = "") {
   return false;
 }
 
-function crumbsMarkup(items) {
+function crumbsMarkup(items, catalog = false) {
   const parts = items.map((item, index) => index === items.length - 1
     ? `<span aria-current="page">${escapeHtml(item.name)}</span>`
     : `<a href="${escapeHtml(item.href)}">${escapeHtml(item.name)}</a>`);
+  if (catalog) return `<nav class="catalog-breadcrumbs" aria-label="Хлібні крихти">${parts.join('<span aria-hidden="true">/</span>')}</nav>`;
   return `<nav class="page-breadcrumbs" aria-label="Хлібні крихти">${parts.join(" / ")}</nav>`;
 }
 
@@ -100,9 +101,9 @@ function breadcrumbSchema(items, origin) {
   };
 }
 
-function categoryCrumbs(taxonomy, category) {
+function categoryCrumbs(taxonomy, category, fullNames = false) {
   const items = [{ name: "Головна", href: "/" }, { name: "Каталог", href: "/catalog" }];
-  if (category) for (const item of taxonomy.chain(category)) items.push({ name: item.shortTitle || item.title, href: taxonomy.pathOf(item) });
+  if (category) for (const item of taxonomy.chain(category)) items.push({ name: (fullNames && item.name) || item.shortTitle || item.title, href: taxonomy.pathOf(item) });
   return items;
 }
 
@@ -330,9 +331,13 @@ export function renderCategory({ category, products = [], minimumPricing, total 
   const preview = landing?.image || categoryEditorial.landings[taxonomy.chain(category)[0]?.id]?.image;
   const children = taxonomy.childrenOf(category.id).filter(child => !bootstrap.categoryCounts || Number(bootstrap.categoryCounts[child.id]) > 0);
   const count = bootstrap.categoryCounts ? Number(bootstrap.categoryCounts[category.id]) || 0 : total;
-  const body = `<section class="ssr-page"><div class="container">${crumbsMarkup(crumbs)}
-<h1>${escapeHtml(heading)}</h1>
-${intro ? `<p>${escapeHtml(intro)}</p>` : ""}
+  // The introductory copy is independent of stock and filtering. Paint it
+  // immediately on a populated, unfiltered category while the listing loads.
+  const firstIntro = landing && count > 0 && !filtered
+    ? categoryEditorial.introMarkup(heading, intro, crumbsMarkup(categoryCrumbs(taxonomy, category, true), true), escapeHtml)
+    : "";
+  const fallbackIntro = firstIntro ? "" : crumbsMarkup(crumbs) + `<h1>${escapeHtml(heading)}</h1>` + (intro ? `<p>${escapeHtml(intro)}</p>` : "");
+  const body = `${firstIntro}<section class="ssr-page"><div class="container">${fallbackIntro}
 ${children.length ? `<h2>Розділи</h2><ul>${children.map(child => `<li><a href="${escapeHtml(taxonomy.pathOf(child))}">${escapeHtml(child.title)}</a>${child.description ? `<p>${escapeHtml(clean(child.description))}</p>` : ""}</li>`).join("")}</ul>` : ""}
 ${listingMarkup(products)}
 ${landing ? categoryEditorial.markup(landing, escapeHtml) : ""}
@@ -343,6 +348,7 @@ ${landing ? categoryEditorial.markup(landing, escapeHtml) : ""}
     ogType: "website",
     image: preview || "",
     imageSize: preview ? { width: 1200, height: 630 } : null,
+    firstIntro,
     guide: landing && { id: category.id, guide: landing },
     schemas: {
       "schema-breadcrumbs": breadcrumbSchema(crumbs, origin),
@@ -439,7 +445,12 @@ export function applyToShell(shell, page) {
     })
     .replace(/<div data-page-root><\/div>/, () => `<div data-page-root data-prerendered>${page.body}</div>`)
     // A framed shell (scripts/prerender-company-pages.mjs) takes the content at its slot inside <main>.
-    .replace(/<div data-page-root data-page-frame>([\s\S]*?)<!--first-paint-->(?:<!--catalog-index-->[\s\S]*?<!--\/catalog-index-->)?/, (match, frame) => `<div data-page-root data-prerendered data-page-frame>${frame}${page.body}`);
+    .replace(/<div data-page-root data-page-frame>([\s\S]*?)<!--first-paint-->(?:<!--catalog-index-->[\s\S]*?<!--\/catalog-index-->)?/, (match, frame) => {
+      const slot = '<div class="container page-frame"';
+      const intro = frame.includes(slot) && page.firstIntro ? page.firstIntro : "";
+      const visible = intro ? frame.replace(slot, () => intro + slot) : frame;
+      return `<div data-page-root data-prerendered data-page-frame>${visible}${page.body.slice(intro.length)}`;
+    });
 }
 
 // Only the public read RPCs and the static frame used by this renderer are safe
