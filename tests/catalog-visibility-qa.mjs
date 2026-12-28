@@ -58,7 +58,7 @@ const source = () => new LocalCatalogDataSource({ snapshotProvider: () => snapsh
 const hidden = new PublicVisibilityCatalogDataSource({ source: source(), productIds: [], brandIds: [] });
 
 const rehauIds = PUBLIC_PRODUCT_IDS.filter(id => id.startsWith("rehau-"));
-assert.equal(PUBLIC_PRODUCT_IDS.length, 44);
+assert.equal(PUBLIC_PRODUCT_IDS.length, 50);
 assert.equal(new Set(PUBLIC_PRODUCT_IDS).size, PUBLIC_PRODUCT_IDS.length);
 assert.equal(rehauIds.length, 24);
 assert.ok(rehauIds.every(id => /^rehau-[a-z0-9]+$/.test(id)));
@@ -66,6 +66,7 @@ assert.deepEqual(PUBLIC_BRAND_IDS, ["ecosoft", "termojet"], "only the selected b
 assert.deepEqual(PUBLIC_BRAND_CATEGORY_SCOPES.map(scope => scope.brandId), ["altep", "baxi", "buderus", "feniks", "focus", "general-fittings", "grundfos", "hunter", "oxi", "rehau", "tech", "tekk", "tervix", "tweetop", "valrom", "wilo"]);
 const publicCategoriesByBrand = new Map(PUBLIC_BRAND_CATEGORY_SCOPES.map(scope => [scope.brandId, scope.categoryIds]));
 for (const [brandId, required] of Object.entries({
+  buderus: ["gas-boilers", "flue-systems", "pump-groups", "heating-sensors-modules", "pressure-tanks"],
   "general-fittings": ["pipe-fittings", "shutoff-valves"],
   hunter: ["irrigation-controllers", "irrigation-rotors", "irrigation-drip"],
   oxi: ["pellet-burners"],

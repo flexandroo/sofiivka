@@ -48,6 +48,13 @@ export const PUBLIC_PRODUCT_IDS = Object.freeze([
   "hunter-172000", // 172000
   "hunter-mptool", // MPTOOL
   "focus-econet", // EcoNet
+  // Controllers with a separate 1C article. Keep the unreviewed series private.
+  "buderus-7736602036",
+  "buderus-7736602047",
+  "buderus-7738111127",
+  "buderus-7738111128",
+  "buderus-7747011956",
+  "buderus-7747301952",
 ]);
 
 // Entire public brands. Their published products are opened without exposing
@@ -60,7 +67,9 @@ export const PUBLIC_BRAND_IDS = Object.freeze(["ecosoft", "termojet"]);
 export const PUBLIC_BRAND_CATEGORY_SCOPES = Object.freeze([
   Object.freeze({ brandId: "altep", categoryIds: Object.freeze(["heat-accumulators", "heat-generators", "pellet-boilers", "solid-fuel-boilers"]) }),
   Object.freeze({ brandId: "baxi", categoryIds: Object.freeze(["gas-boilers", "heat-pumps", "hot-water-tanks", "solar-thermal"]) }),
-  Object.freeze({ brandId: "buderus", categoryIds: Object.freeze(["gas-boilers", "heat-accumulators", "heat-pumps", "hot-water-tanks", "solar-thermal"]) }),
+  Object.freeze({ brandId: "buderus", categoryIds: Object.freeze(["gas-boilers", "heat-accumulators", "heat-pumps", "hot-water-tanks", "solar-thermal",
+    "boiler-hydraulic-nodes", "branded-heating-accessories", "distribution-manifolds", "flue-systems",
+    "heating-sensors-modules", "heating-valves", "hydraulic-separators", "pressure-tanks", "pump-groups"]) }),
   Object.freeze({ brandId: "feniks", categoryIds: Object.freeze(["heat-accumulators", "pellet-boilers", "pellet-burners", "solid-fuel-boilers"]) }),
   Object.freeze({ brandId: "focus", categoryIds: Object.freeze(["pellet-boilers", "pellet-burners", "solid-fuel-boilers", "steam-generators"]) }),
   Object.freeze({ brandId: "general-fittings", categoryIds: Object.freeze(["pipe-fittings", "shutoff-valves"]) }),

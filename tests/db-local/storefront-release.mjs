@@ -123,7 +123,9 @@ export async function run(db) {
   // to catch accidental category-wide access in listings, details and checkout.
   const groups = [
     ["buderus", "heating-controllers", ["buderus-7738110073", "buderus-7738110123", "buderus-7738110125",
-      "buderus-7738110139", "buderus-logamatic-rc100"]],
+      "buderus-7738110139", "buderus-logamatic-rc100",
+      "buderus-7736602036", "buderus-7736602047", "buderus-7738111127",
+      "buderus-7738111128", "buderus-7747011956", "buderus-7747301952"]],
     ["focus", "pellet-hoppers-augers", ["focus-бпл0-4", "focus-бпл0-6", "focus-бпл1-0", "focus-бпл1-7",
       "focus-г2-бпл", "focus-рб", "focus-ш17-90"]],
     ["general-fittings", installation, ["general-fittings-ac0080h160000h"]],
@@ -132,7 +134,7 @@ export async function run(db) {
     ["focus", "heating-sensors-modules", ["focus-econet"]]
   ];
   const approved = groups.flatMap(([, , ids]) => ids);
-  assert.deepEqual(PUBLIC_PRODUCT_IDS, [...rehauIds, ...approved]);
+  assert.deepEqual([...PUBLIC_PRODUCT_IDS].sort(), [...rehauIds, ...approved].sort());
   // The two Hunter categories were introduced after the local seed.
   await db.exec(`insert into public.categories (stable_id, slug, title, parent_id, level)
     select leaf.id, leaf.id, leaf.id, parent.internal_id, parent.level + 1 from public.categories parent
