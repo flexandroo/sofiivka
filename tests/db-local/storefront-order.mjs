@@ -23,7 +23,7 @@ const products = [
   item("baxi-luna-classic-1-24", "baxi", "gas-boilers", {}, null, "Газовий котел 1.01"),
   item("baxi-duo-tec-compact-e-28", "baxi", "gas-boilers", { type: "Конденсаційний", heatOutputKw: 20.6 }),
   item("baxi-duo-tec-compact-e-24", "baxi", "gas-boilers", { type: "Конденсаційний", heatOutputKw: 19.4 }),
-  item("baxi-eco-4s-24-i", "baxi", "gas-boilers", { type: "Традиційний, відкрита камера", heatOutputKw: 24 })
+  item("buderus-7736603045", "buderus", "gas-boilers", { type: "Традиційний", heatOutputKw: 24 })
 ];
 
 async function checkDefaultPages(db, expectedIds) {
@@ -113,15 +113,16 @@ export async function run(db) {
       assert.equal(result.hasMore, page < 3);
       assert.deepEqual(result.products.map(p => p.id), ordered.slice((page - 1) * 3, page * 3));
     }
-    const baxi = ["baxi-eco-4s-24-i", "baxi-duo-tec-compact-e-24", "baxi-duo-tec-compact-e-28",
+    const baxi = ["baxi-duo-tec-compact-e-24", "baxi-duo-tec-compact-e-28",
       "baxi-luna-classic-1-24", "baxi-luna-duo-tec-mp-1-35"];
     assert.deepEqual(await ids({ scopeBrand: "baxi" }), baxi);
-    assert.deepEqual(await ids({ scopeCategory: "gas-boilers" }), baxi);
+    const gasBoilers = ["buderus-7736603045", ...baxi];
+    assert.deepEqual(await ids({ scopeCategory: "gas-boilers" }), gasBoilers);
     // The fallback loads individual IDs first, followed by category scopes.
     const unfiltered = await ids({ pageSize: 24 });
     if (source === remote) assert.equal(unfiltered[0], "tank", "unfiltered catalogue retains its order");
     else assert.deepEqual(unfiltered, [
-      ...PUBLIC_PRODUCT_IDS.filter(id => baxi.includes(id)),
+      ...PUBLIC_PRODUCT_IDS.filter(id => gasBoilers.includes(id)),
       ...products.filter(p => p.brandId === "feniks").map(p => p.id)
     ]);
   }

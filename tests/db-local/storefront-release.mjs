@@ -153,6 +153,7 @@ export async function run(db) {
   // Exercise former category grants with published, in-stock records. Even if a
   // discontinued article or another manufacturer's kit is imported, it stays private.
   const excluded = [
+    ["baxi", "baxi-eco-4s-24-i", "gas-boilers"],
     ["baxi", "baxi-luna-duo-tec-mp-1-110", "gas-boilers"],
     ["baxi", "baxi-alya-fs", "heat-pumps"],
     ["baxi", "baxi-5663810", "boiler-fans"],
@@ -184,7 +185,7 @@ export async function run(db) {
   await db.exec("set role anon");
   const released = await value("public.get_catalog_bootstrap()");
   assert.equal(released.totalProducts, updated.totalProducts + approved.length);
-  for (const [brand, count] of [["baxi", 98], ["buderus", 169], ["focus", 39]]) {
+  for (const [brand, count] of [["baxi", 97], ["buderus", 169], ["focus", 39]]) {
     assert.equal(released.brandCounts[brand], count);
     const listed = [];
     for (let offset = 0; offset < count; offset += 96) {

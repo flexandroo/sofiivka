@@ -4,11 +4,11 @@ export const REVIEWED_1C_GROUPS = Object.freeze([
   ["altep", "pellet-burners", [
     "altep-pellet-burner-50", "altep-pellet-burner-80",
   ]],
-  // BAXI price list, 28 Dec 2026. Rows 1–79 (four repeated codes), 148–155 and 161–175.
+  // BAXI price list, 28 Dec 2026. Rows 1–79 (four repeated codes), 148–155 and 161–175, excluding ECO 4S 24 i.
   ["baxi", "gas-boilers", [
     "baxi-luna-duo-tec-e-1-24", "baxi-luna-duo-tec-e-1-28", "baxi-luna-duo-tec-e-24", "baxi-luna-duo-tec-e-28",
     "baxi-luna-duo-tec-e-33", "baxi-duo-tec-compact-e-1-24", "baxi-duo-tec-compact-e-24", "baxi-duo-tec-compact-e-28",
-    "baxi-eco-4s-24-i", "baxi-luna-classic-24", "baxi-luna-classic-28", "baxi-luna-classic-1-24",
+    "baxi-luna-classic-24", "baxi-luna-classic-28", "baxi-luna-classic-1-24",
     "baxi-luna-duo-tec-e-40", "baxi-luna-duotec-mp-plus-1-130", "baxi-luna-duotec-mp-plus-1-150", "baxi-luna-duo-tec-mp-1-35",
     "baxi-luna-duo-tec-mp-1-50", "baxi-luna-duo-tec-mp-1-60", "baxi-luna-duo-tec-mp-1-70", "baxi-luna-duo-tec-mp-1-90",
     "baxi-luna-duo-tec-mp-1-99", "baxi-nuvola-duo-tec-16ga", "baxi-nuvola-duo-tec-24ga",

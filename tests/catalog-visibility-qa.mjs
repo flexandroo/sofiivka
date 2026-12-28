@@ -76,7 +76,7 @@ const rehauIds = PUBLIC_PRODUCT_IDS.filter(id => id.startsWith("rehau-"));
 const buderusIds = PUBLIC_PRODUCT_IDS.filter(id => id.startsWith("buderus-"));
 assert.equal(buderusIds.length, 169);
 assert.equal(PUBLIC_PRODUCT_IDS.filter(id => id.startsWith("focus-")).length, 39);
-assert.equal(PUBLIC_PRODUCT_IDS.length, 341);
+assert.equal(PUBLIC_PRODUCT_IDS.length, 340);
 assert.equal(new Set(PUBLIC_PRODUCT_IDS).size, PUBLIC_PRODUCT_IDS.length);
 assert.equal(rehauIds.length, 24);
 assert.ok(rehauIds.every(id => /^rehau-[a-z0-9]+$/.test(id)));
@@ -85,8 +85,8 @@ assert.deepEqual(PUBLIC_BRAND_CATEGORY_SCOPES.map(scope => scope.brandId), ["alt
 const reviewedIds = (brand, category) => REVIEWED_1C_GROUPS
   .filter(([brandId, categoryId]) => brandId === brand && categoryId === category)
   .flatMap(([, , ids]) => ids);
-assert.equal(PUBLIC_PRODUCT_IDS.filter(id => id.startsWith("baxi-")).length, 98);
-assert.equal(reviewedIds("baxi", "gas-boilers").length, 23);
+assert.equal(PUBLIC_PRODUCT_IDS.filter(id => id.startsWith("baxi-")).length, 97);
+assert.equal(reviewedIds("baxi", "gas-boilers").length, 22);
 assert.equal(reviewedIds("baxi", "flue-systems").length, 54);
 assert.equal(reviewedIds("buderus", "gas-boilers").length, 27);
 assert.equal(reviewedIds("buderus", "flue-systems").length, 45);
@@ -183,12 +183,13 @@ assert.deepEqual((await categoriesOpened.loadBootstrap()).brandCounts, { altep: 
 // Mixed visibility during a rollout must still exclude other products of the same brand and category.
 const installation = "pipe-installation-components";
 const baxiApproved = [
-  ["baxi-eco-4s-24-i", "gas-boilers"],
+  ["baxi-luna-classic-24", "gas-boilers"],
   ["baxi-luna-duo-tec-mp-1-50", "gas-boilers"],
   ["baxi-khg714059513", "flue-systems"],
   ["baxi-710487302", "heating-sensors-modules"]
 ];
 const baxiExcluded = [
+  ["baxi-eco-4s-24-i", "gas-boilers"],
   ["baxi-luna-duo-tec-mp-1-110", "gas-boilers"],
   ["baxi-ck01-71-mt7-00-02", "flue-systems"],
   ["baxi-8435500", "heating-sensors-modules"],
