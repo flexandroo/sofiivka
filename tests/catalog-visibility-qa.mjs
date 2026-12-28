@@ -78,7 +78,7 @@ assert.equal(new Set(PUBLIC_PRODUCT_IDS).size, PUBLIC_PRODUCT_IDS.length);
 assert.equal(rehauIds.length, 24);
 assert.ok(rehauIds.every(id => /^rehau-[a-z0-9]+$/.test(id)));
 assert.deepEqual(PUBLIC_BRAND_IDS, ["ecosoft", "termojet"], "only the selected brands are public");
-assert.deepEqual(PUBLIC_BRAND_CATEGORY_SCOPES.map(scope => scope.brandId), ["altep", "baxi", "buderus", "feniks", "focus", "general-fittings", "grundfos", "hunter", "oxi", "rehau", "tech", "tekk", "tervix", "tweetop", "valrom", "wilo"]);
+assert.deepEqual(PUBLIC_BRAND_CATEGORY_SCOPES.map(scope => scope.brandId), ["altep", "baxi", "buderus", "feniks", "focus", "general-fittings", "grundfos", "hunter", "oxi", "rehau", "tech", "tekk", "tervix", "tweetop", "valrom", "wilo", "alfa-che", "bonomi", "hakan-plastik", "htk-technology", "profactor", "raftec", "rifeng", "sanha"]);
 const publicCategoriesByBrand = new Map(PUBLIC_BRAND_CATEGORY_SCOPES.map(scope => [scope.brandId, scope.categoryIds]));
 for (const [brandId, required] of Object.entries({
   buderus: ["gas-boilers", "flue-systems", "pump-groups", "heating-sensors-modules", "pressure-tanks"],
@@ -90,11 +90,23 @@ for (const [brandId, required] of Object.entries({
   tekk: ["borehole-pumps", "pressure-boosting", "system-circulation-pumps"],
   tervix: ["leak-protection"],
   tweetop: ["water-heating-pipes", "pipe-fittings"],
-  valrom: ["external-sewer-pipes", "sewage-lifting-units", "wastewater-treatment"]
+  valrom: ["external-sewer-pipes", "sewage-lifting-units", "wastewater-treatment", "pipe-fittings", "water-heating-pipes"],
+  "alfa-che": ["pipe-fittings", "water-heating-pipes"],
+  "bonomi": ["shutoff-valves"],
+  "hakan-plastik": ["distribution-manifolds", "pipe-fittings", "pipe-installation-components", "shutoff-valves", "water-heating-pipes"],
+  "htk-technology": ["pipe-fittings"],
+  "profactor": ["mechanical-treatment", "pipe-fittings", "shutoff-valves"],
+  "raftec": ["distribution-manifolds", "heating-valves", "mainline-filters-housings", "mechanical-treatment", "shutoff-valves"],
+  "rifeng": ["pipe-fittings", "pipe-installation-tools", "water-heating-pipes"],
+  "sanha": ["pipe-fittings"],
 })) {
   assert.ok(required.every(categoryId => publicCategoriesByBrand.get(brandId)?.includes(categoryId)), `${brandId} exposes its main product groups`);
 }
 for (const [brandId, excluded] of Object.entries({
+  "htk-technology": ["pipe-installation-tools"],
+  rifeng: ["shutoff-valves"],
+  sanha: ["shutoff-valves"],
+  bonomi: ["pipe-fittings"],
   baxi: ["air-conditioners"],
   buderus: ["heating-controllers"],
   focus: ["misting-systems", "pellet-hoppers-augers", "heating-sensors-modules"],

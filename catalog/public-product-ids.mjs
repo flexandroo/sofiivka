@@ -144,6 +144,14 @@ export const PUBLIC_BRAND_CATEGORY_SCOPES = Object.freeze([
   Object.freeze({ brandId: "tekk", categoryIds: Object.freeze(["pump-automation", "pressure-tanks", "pool-pumps-filtration", "pressure-boosting", "surface-pumps", "borehole-pumps", "drainage-pumps", "sewage-pumps", "system-circulation-pumps"]) }),
   Object.freeze({ brandId: "tervix", categoryIds: Object.freeze(["leak-protection"]) }),
   Object.freeze({ brandId: "tweetop", categoryIds: Object.freeze(["water-heating-pipes", "pipe-fittings"]) }),
-  Object.freeze({ brandId: "valrom", categoryIds: Object.freeze(["internal-sewer-pipes", "internal-sewer-fittings", "drainage-pipes", "external-sewer-pipes", "external-sewer-fittings", "inspection-chambers", "sewage-pumps", "sewage-lifting-units", "wastewater-treatment"]) }),
-  Object.freeze({ brandId: "wilo", categoryIds: Object.freeze(["borehole-pumps", "dhw-circulation-pumps", "drainage-pumps", "multistage-pumps", "pressure-boosting", "sewage-lifting-units", "sewage-pumps", "surface-pumps", "system-circulation-pumps"]) })
+  Object.freeze({ brandId: "valrom", categoryIds: Object.freeze(["internal-sewer-pipes", "internal-sewer-fittings", "drainage-pipes", "external-sewer-pipes", "external-sewer-fittings", "inspection-chambers", "sewage-pumps", "sewage-lifting-units", "wastewater-treatment", "pipe-fittings", "water-heating-pipes"]) }),
+  Object.freeze({ brandId: "wilo", categoryIds: Object.freeze(["borehole-pumps", "dhw-circulation-pumps", "drainage-pumps", "multistage-pumps", "pressure-boosting", "sewage-lifting-units", "sewage-pumps", "surface-pumps", "system-circulation-pumps"]) }),
+  Object.freeze({ brandId: "alfa-che", categoryIds: Object.freeze(["pipe-fittings", "water-heating-pipes"]) }),
+  Object.freeze({ brandId: "bonomi", categoryIds: Object.freeze(["shutoff-valves"]) }),
+  Object.freeze({ brandId: "hakan-plastik", categoryIds: Object.freeze(["distribution-manifolds", "pipe-fittings", "pipe-installation-components", "shutoff-valves", "water-heating-pipes"]) }),
+  Object.freeze({ brandId: "htk-technology", categoryIds: Object.freeze(["pipe-fittings"]) }),
+  Object.freeze({ brandId: "profactor", categoryIds: Object.freeze(["mechanical-treatment", "pipe-fittings", "shutoff-valves"]) }),
+  Object.freeze({ brandId: "raftec", categoryIds: Object.freeze(["distribution-manifolds", "heating-valves", "mainline-filters-housings", "mechanical-treatment", "shutoff-valves"]) }),
+  Object.freeze({ brandId: "rifeng", categoryIds: Object.freeze(["pipe-fittings", "pipe-installation-tools", "water-heating-pipes"]) }),
+  Object.freeze({ brandId: "sanha", categoryIds: Object.freeze(["pipe-fittings"]) }),
 ]);
