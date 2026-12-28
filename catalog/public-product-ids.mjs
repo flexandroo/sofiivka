@@ -128,6 +128,25 @@ export const REVIEWED_1C_GROUPS = Object.freeze([
   ["buderus", "hydraulic-separators", [
     "buderus-8718599386",
   ]],
+  // FOCUS price list, 28 Dec 2026. EcoNet and seven hopper/auger items are already listed below.
+  ["focus", "branded-heating-accessories", [
+    "focus-komplekt-pidkliuchennia-4",
+  ]],
+  ["focus", "solid-fuel-boilers", [
+    "focus-кпл150", "focus-kpl200", "focus-кпл300", "focus-tverdopalyvnyi-30",
+    "focus-khh150-260", "focus-khh500-260", "focus-khh99-260", "focus-kmh200-260",
+  ]],
+  ["focus", "pellet-burners", [
+    "focus-пг90",
+  ]],
+  ["focus", "pellet-boilers", [
+    "focus-kpl30-17", "focus-kpl30-25", "focus-kpl30-50", "focus-kpl50-50",
+    "focus-kpl65-50", "focus-kpl65-75", "focus-kpl65-90", "focus-kpl100-90",
+    "focus-kpl100-120", "focus-kpl1000ap-1000-ph1000", "focus-kpl100ap-100-ph", "focus-kpl100ap-100-ph90",
+    "focus-kpl150-150", "focus-kpl200-200", "focus-kpl300-300", "focus-kpl400-400-kt",
+    "focus-kpl500-500-kt", "focus-kpl50ap-50-ph75", "focus-kpl80ap-80-ph90", "focus-мпл20-пг25",
+    "focus-мпл90-пг90",
+  ]],
 ].map(([brand, category, ids]) => Object.freeze([brand, category, Object.freeze(ids)])));
 
 // Individually reviewed items, in storefrontScope order. Keep other items
@@ -197,7 +216,6 @@ export const PUBLIC_BRAND_IDS = Object.freeze(["ecosoft", "termojet"]);
 export const PUBLIC_BRAND_CATEGORY_SCOPES = Object.freeze([
   Object.freeze({ brandId: "altep", categoryIds: Object.freeze(["heat-accumulators", "heat-generators", "pellet-boilers", "solid-fuel-boilers"]) }),
   Object.freeze({ brandId: "feniks", categoryIds: Object.freeze(["heat-accumulators", "pellet-boilers", "pellet-burners", "solid-fuel-boilers"]) }),
-  Object.freeze({ brandId: "focus", categoryIds: Object.freeze(["pellet-boilers", "pellet-burners", "solid-fuel-boilers", "steam-generators"]) }),
   Object.freeze({ brandId: "general-fittings", categoryIds: Object.freeze(["pipe-fittings", "shutoff-valves"]) }),
   Object.freeze({ brandId: "grundfos", categoryIds: Object.freeze(["dhw-circulation-pumps", "drainage-pumps", "pressure-boosting", "sewage-lifting-units", "sewage-pumps", "surface-pumps", "system-circulation-pumps"]) }),
   Object.freeze({ brandId: "hunter", categoryIds: Object.freeze(["irrigation-spray-bodies", "irrigation-spray-nozzles", "irrigation-sports", "irrigation-mp-nozzles", "irrigation-rotors", "irrigation-sensors", "irrigation-control-accessories", "irrigation-controllers", "irrigation-remotes", "irrigation-valves", "irrigation-drip"]) }),

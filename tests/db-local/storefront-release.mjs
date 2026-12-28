@@ -10,7 +10,7 @@ export async function run(db) {
   }
   for (const brand of PUBLIC_BRAND_IDS) assert.equal(await value("public._storefront_visible($1, 'any')", [brand]), true);
   assert.equal(await value("public._storefront_visible('unlisted', 'any')"), false);
-  for (const brand of ["baxi", "buderus"]) {
+  for (const brand of ["baxi", "buderus", "focus"]) {
     assert.equal(await value("(select count(*) from public.categories where public._storefront_visible($1, stable_id))", [brand]), 0, brand);
   }
 
@@ -163,7 +163,11 @@ export async function run(db) {
     ["buderus", "buderus-7736700103", "pump-groups"],
     ["buderus", "buderus-7747005524", "solar-thermal"],
     ["buderus", "buderus-7001702004", "heat-pumps"], // Bosch Compress
-    ["buderus", "buderus-logamatic-rc310", "heating-controllers"]
+    ["buderus", "buderus-logamatic-rc310", "heating-controllers"],
+    ["focus", "focus-кпл100-120-пг100s", "pellet-boilers"],
+    ["focus", "focus-кгг200", "solid-fuel-boilers"],
+    ["focus", "focus-пг100", "pellet-burners"],
+    ["focus", "focus-parogenerator-700-kg-para-v-chas", "steam-generators"]
   ];
   for (const [brand, id, category] of excluded) fixtures.push({ brand, id, category });
   await db.query(`insert into public.products (legacy_id, sku, slug, title, short_title, model, brand_id,
@@ -180,15 +184,16 @@ export async function run(db) {
   await db.exec("set role anon");
   const released = await value("public.get_catalog_bootstrap()");
   assert.equal(released.totalProducts, updated.totalProducts + approved.length);
-  for (const [brand, count] of [["baxi", 98], ["buderus", 169]]) {
+  for (const [brand, count] of [["baxi", 98], ["buderus", 169], ["focus", 39]]) {
     assert.equal(released.brandCounts[brand], count);
-    const page = number => value("public.get_catalog_products(scope_brand => $1, page_size => 96, page_number => $2)", [brand, number]);
-    const first = await page(1), last = await page(2);
-    assert.equal(first.products.length, 96);
-    assert.equal(last.products.length, count - 96);
-    assert.equal(last.hasMore, false);
-    assert.deepEqual([...first.products, ...last.products].map(p => p.id).sort(),
-      PUBLIC_PRODUCT_IDS.filter(id => id.startsWith(brand + "-")).sort());
+    const listed = [];
+    for (let offset = 0; offset < count; offset += 96) {
+      const page = await value("public.get_catalog_products(scope_brand => $1, page_size => 96, page_number => $2)", [brand, 1 + offset / 96]);
+      assert.equal(page.products.length, Math.min(96, count - offset));
+      assert.equal(page.hasMore, offset + 96 < count);
+      listed.push(...page.products.map(p => p.id));
+    }
+    assert.deepEqual(listed.sort(), PUBLIC_PRODUCT_IDS.filter(id => id.startsWith(brand + "-")).sort());
   }
   for (const [, id] of excluded) {
     assert.equal(await value("public.get_catalog_product($1)", [id]), null, id);

@@ -75,12 +75,13 @@ assert.deepEqual((await many.listProducts({ productIds: ["ID-194"] })).products.
 const rehauIds = PUBLIC_PRODUCT_IDS.filter(id => id.startsWith("rehau-"));
 const buderusIds = PUBLIC_PRODUCT_IDS.filter(id => id.startsWith("buderus-"));
 assert.equal(buderusIds.length, 169);
-assert.equal(PUBLIC_PRODUCT_IDS.length, 310);
+assert.equal(PUBLIC_PRODUCT_IDS.filter(id => id.startsWith("focus-")).length, 39);
+assert.equal(PUBLIC_PRODUCT_IDS.length, 341);
 assert.equal(new Set(PUBLIC_PRODUCT_IDS).size, PUBLIC_PRODUCT_IDS.length);
 assert.equal(rehauIds.length, 24);
 assert.ok(rehauIds.every(id => /^rehau-[a-z0-9]+$/.test(id)));
 assert.deepEqual(PUBLIC_BRAND_IDS, ["ecosoft", "termojet"], "only the selected brands are public");
-assert.deepEqual(PUBLIC_BRAND_CATEGORY_SCOPES.map(scope => scope.brandId), ["altep", "feniks", "focus", "general-fittings", "grundfos", "hunter", "oxi", "rehau", "tech", "tekk", "tervix", "tweetop", "valrom", "wilo", "alfa-che", "bonomi", "hakan-plastik", "htk-technology", "profactor", "raftec", "rifeng", "sanha"]);
+assert.deepEqual(PUBLIC_BRAND_CATEGORY_SCOPES.map(scope => scope.brandId), ["altep", "feniks", "general-fittings", "grundfos", "hunter", "oxi", "rehau", "tech", "tekk", "tervix", "tweetop", "valrom", "wilo", "alfa-che", "bonomi", "hakan-plastik", "htk-technology", "profactor", "raftec", "rifeng", "sanha"]);
 const reviewedIds = (brand, category) => REVIEWED_1C_GROUPS
   .filter(([brandId, categoryId]) => brandId === brand && categoryId === category)
   .flatMap(([, , ids]) => ids);
@@ -90,6 +91,10 @@ assert.equal(reviewedIds("baxi", "flue-systems").length, 54);
 assert.equal(reviewedIds("buderus", "gas-boilers").length, 27);
 assert.equal(reviewedIds("buderus", "flue-systems").length, 45);
 assert.equal(reviewedIds("buderus", "solar-thermal").length, 17);
+assert.equal(reviewedIds("focus", "pellet-boilers").length, 21);
+assert.equal(reviewedIds("focus", "solid-fuel-boilers").length, 8);
+assert.deepEqual(reviewedIds("focus", "pellet-burners"), ["focus-пг90"]);
+assert.deepEqual(reviewedIds("focus", "branded-heating-accessories"), ["focus-komplekt-pidkliuchennia-4"]);
 const publicCategoriesByBrand = new Map(PUBLIC_BRAND_CATEGORY_SCOPES.map(scope => [scope.brandId, scope.categoryIds]));
 for (const [brandId, required] of Object.entries({
   "general-fittings": ["pipe-fittings", "shutoff-valves"],
@@ -117,7 +122,6 @@ for (const [brandId, excluded] of Object.entries({
   rifeng: ["shutoff-valves"],
   sanha: ["shutoff-valves"],
   bonomi: ["pipe-fittings"],
-  focus: ["misting-systems", "pellet-hoppers-augers", "heating-sensors-modules"],
   "general-fittings": ["pipe-installation-components"],
   hunter: ["irrigation-tools", "irrigation-installation"],
   rehau: ["pipe-installation-components", "sewer-installation-components", "geothermal-systems", "ventilation-ducts", "ventilation-components"],
@@ -207,23 +211,39 @@ const buderusExcluded = [
   ["buderus-compress-3000-aw", "heat-pumps"],
   ["buderus-logamatic-rc310", "heating-controllers"]
 ];
+const focusApproved = [
+  ["focus-econet", "heating-sensors-modules"],
+  ["focus-ш17-90", "pellet-hoppers-augers"],
+  ["focus-пг90", "pellet-burners"],
+  ["focus-komplekt-pidkliuchennia-4", "branded-heating-accessories"],
+  ["focus-kmh200-260", "solid-fuel-boilers"],
+  ["focus-kpl100ap-100-ph", "pellet-boilers"],
+  ["focus-kpl100ap-100-ph90", "pellet-boilers"]
+];
+const focusExcluded = [
+  ["focus-unreviewed", "heating-sensors-modules"],
+  ["focus-пг100", "pellet-burners"],
+  ["focus-кгг200", "solid-fuel-boilers"],
+  ["focus-кпл100-120-пг100s", "pellet-boilers"],
+  ["focus-parogenerator-700-kg-para-v-chas", "steam-generators"]
+];
 const selections = [
   ["baxi", baxiApproved, baxiExcluded],
-  ["buderus", buderusApproved, buderusExcluded]
+  ["buderus", buderusApproved, buderusExcluded],
+  ["focus", focusApproved, focusExcluded]
 ];
 const installationSnapshot = {
   ...snapshot,
   products: [
     ...[...rehauIds, "rehau-unreviewed"].map(id =>
       product(id, { brandId: "rehau", primaryCategoryId: installation, title: "Кронштейн REHAU" })),
-    ...["focus-econet", "focus-unreviewed"].map(id =>
-      product(id, { brandId: "focus", primaryCategoryId: "heating-sensors-modules" })),
     ...selections.flatMap(([brandId, approved, excluded]) => [...approved, ...excluded]
       .map(([id, primaryCategoryId]) => product(id, { brandId, primaryCategoryId })))
   ],
   brands: ["rehau", "focus", "baxi", "buderus"].map(id => ({ id, name: id.toUpperCase(), visibility: "catalog" })),
   categories: [installation, "heating-sensors-modules", "gas-boilers", "flue-systems", "heat-pumps", "pump-groups",
-    "heating-controllers", "electric-boilers", "branded-heating-accessories", "solar-thermal"].map(id =>
+    "heating-controllers", "electric-boilers", "branded-heating-accessories", "solar-thermal",
+    "pellet-hoppers-augers", "pellet-burners", "solid-fuel-boilers", "pellet-boilers", "steam-generators"].map(id =>
     ({ id, parentId: null, slug: id, status: "active", visibility: "catalog" }))
 };
 const selection = new PublicVisibilityCatalogDataSource({
@@ -237,9 +257,7 @@ assert.equal((await selection.loadFacets({ scopeBrand: "rehau" })).categoryCount
 assert.equal((await selection.search("Кронштейн")).totalProducts, rehauIds.length);
 assert.equal(await selection.getProductById("rehau-unreviewed"), null);
 assert.equal(await selection.getProductBySlug("rehau-unreviewed"), null);
-assert.deepEqual((await selection.listProducts({ scopeBrand: "focus" })).products.map(p => p.id), ["focus-econet"]);
 assert.equal((await selection.getProductBySlug("focus-econet")).product.id, "focus-econet");
-assert.equal(await selection.getProductBySlug("focus-unreviewed"), null);
 for (const [scopeBrand, approved, excluded] of selections) {
   assert.deepEqual((await selection.listProducts({ scopeBrand })).products.map(p => p.id).sort(),
     approved.map(([id]) => id).sort());
