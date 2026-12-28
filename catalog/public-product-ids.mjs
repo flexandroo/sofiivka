@@ -1,8 +1,8 @@
 // Products visible on the public storefront. Keep this list deliberately small:
 // scoped catalogue RPCs accept at most 96 product IDs per request.
 //
-// Individually reviewed REHAU installation components, in storefrontScope order.
-// Keep the category itself private so future imports do not appear automatically.
+// Individually reviewed items, in storefrontScope order. Keep other items
+// in these categories private until they are reviewed.
 export const PUBLIC_PRODUCT_IDS = Object.freeze([
   "rehau-j5beuuih0s0nb0hc2lbt7knr38", // 11055291008
   "rehau-oaqmbf9v2i86afofa7lh1i95d4", // 11055321008
@@ -28,6 +28,26 @@ export const PUBLIC_PRODUCT_IDS = Object.freeze([
   "rehau-mmj9foppdsbdts7n2tgjgm4ag4", // 12587981002
   "rehau-9rp4cb85tl74n86tpll32hmq98", // 12611531001
   "rehau-ief4pd8is4vcp75cv0t9jtdqbg", // 12686741001
+  "buderus-7738110073", // 7738110073
+  "buderus-7738110123", // 7738110123
+  "buderus-7738110125", // 7738110125
+  "buderus-7738110139", // 7738110139
+  "buderus-logamatic-rc100", // buderus-logamatic-rc100
+  "focus-бпл0-4", // БПЛ0.4
+  "focus-бпл0-6", // БПЛ0.6
+  "focus-бпл1-0", // БПЛ1.0
+  "focus-бпл1-7", // БПЛ1.7
+  "focus-г2-бпл", // Г2(БПЛ)
+  "focus-рб", // РБ
+  "focus-ш17-90", // Ш17-90
+  "general-fittings-ac0080h160000h", // AC0080H160000H
+  "hunter-flex-sg", // FLEX-SG
+  "hunter-hsbe-050", // HSBE-050
+  "hunter-hsbe-075", // HSBE-075
+  "hunter-sj-706", // SJ-706
+  "hunter-172000", // 172000
+  "hunter-mptool", // MPTOOL
+  "focus-econet", // EcoNet
 ]);
 
 // Entire public brands. Their published products are opened without exposing

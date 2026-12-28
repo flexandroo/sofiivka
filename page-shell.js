@@ -394,7 +394,7 @@
       + `<div class="cart-item__price">${cartLinePriceMarkup(linePrice(p), q, p)}</div></article>`;
   }
   function cartLinePriceMarkup(price, q, product) {
-    return `<strong>${price === null ? "Ціну уточнюйте" : money(price * q)}</strong>${price !== null && (q > 1 || salesUnits.code(product) !== "piece") ? `<span>${salesUnits.price(price, product, money)} × ${salesUnits.quantityLabel(q, product)}</span>` : ""}`;
+    return `<strong>${price === null ? salesUnits.requestLabel(product) || "Ціну уточнюйте" : money(price * q)}</strong>${price !== null && (q > 1 || salesUnits.code(product) !== "piece") ? `<span>${salesUnits.price(price, product, money)} × ${salesUnits.quantityLabel(q, product)}</span>` : ""}`;
   }
   function cartSummaryRows(totals) {
     return `<div><dt>Товари, ${totals.quantityLabel}</dt><dd>${totals.total ? money(totals.total) : "—"}</dd></div>${totals.unpriced ? `<div><dt>Ціна за запитом</dt><dd>${totals.unpriced} поз.</dd></div>` : ""}<div><dt>Доставка</dt><dd>після уточнення</dd></div><div class="order-summary__total"><dt>До оплати</dt><dd>${totalLabel(totals)}</dd></div>`;
@@ -1323,7 +1323,7 @@
     const { purchase, product } = view;
     return purchase.amount
       ? `<div class="pdp-price">${purchase.oldAmount ? `<del>${salesUnits.price(purchase.oldAmount, product, money)}</del>` : ""}<strong>${salesUnits.price(purchase.amount, product, money)}</strong></div>`
-      : `<strong class="pdp-price pdp-price--request">Ціну уточнюйте</strong>`;
+      : `<strong class="pdp-price pdp-price--request">${salesUnits.requestLabel(product) || "Ціну уточнюйте"}</strong>`;
   }
 
   function renderPdpPrimaryAction(view, modifier = "") {
@@ -1479,7 +1479,7 @@
   }
 
   function renderPdpMobileBuybar(view) {
-    return `<div class="pdp-mobile-buybar" data-pdp-mobile-buybar aria-label="Швидка покупка"><div><span>${escapeHtml(view.purchase.statusLabel)}</span><strong>${view.purchase.amount ? salesUnits.price(view.purchase.amount, view.product, money) : "Ціну уточнюйте"}</strong></div>${renderPdpPrimaryAction(view, "pdp-buy--sticky")}</div>`;
+    return `<div class="pdp-mobile-buybar" data-pdp-mobile-buybar aria-label="Швидка покупка"><div><span>${escapeHtml(view.purchase.statusLabel)}</span><strong>${view.purchase.amount ? salesUnits.price(view.purchase.amount, view.product, money) : salesUnits.requestLabel(view.product) || "Ціну уточнюйте"}</strong></div>${renderPdpPrimaryAction(view, "pdp-buy--sticky")}</div>`;
   }
 
   window.sofievkaPdpComponents = Object.freeze({
@@ -1637,7 +1637,7 @@
     const head = compatible.map(product => `<th>${product.image ? `<img src="${escapeHtml(product.image)}" alt="${escapeHtml(product.title)}">` : ""}<span>${escapeHtml(product.brand)}</span><strong>${escapeHtml(product.shortTitle || product.title)}</strong><button class="compare-remove" type="button" data-compare-remove="${escapeHtml(product.id)}">Прибрати</button></th>`).join("");
     const rows = compareRows(compatible).map(([label, values]) => `<tr><th>${escapeHtml(label)}</th>${values.map(value => `<td>${escapeHtml(value)}</td>`).join("")}</tr>`).join("");
     const note = skipped ? `<p class="notice">${productCountLabel(skipped)} з іншої категорії не показано: порівнювати можна лише товари одного типу.</p>` : "";
-    return hero("Порівняння", escapeHtml(compatible[0].primaryCategoryName || "Порівняння товарів"), "Поруч показані характеристики, ціна й наявність.", true) + `<section class="page-section"><div class="container">${note}<div class="compare-scroll"><table class="compare-table"><thead><tr><th>Параметр</th>${head}</tr></thead><tbody>${compatible.some(product => displaySku(product)) ? `<tr><th>Код товару</th>${cells(product => escapeHtml(displaySku(product) || "—"))}</tr>` : ""}${rows}<tr><th>Наявність</th>${cells(product => escapeHtml(product.availabilityLabel || "Наявність уточнюйте"))}</tr><tr><th>Ціна</th>${cells(product => Number(product.price) > 0 ? `<strong>${salesUnits.price(product.price, product, money)}</strong>` : "Ціну уточнюйте")}</tr><tr><th>Дія</th>${cells(product => `<a class="button button--secondary" href="${productUrl(product)}">Переглянути</a>`)}</tr></tbody></table></div><button class="button button--secondary compare-clear" type="button" data-compare-clear>Очистити порівняння</button></div></section>`;
+    return hero("Порівняння", escapeHtml(compatible[0].primaryCategoryName || "Порівняння товарів"), "Поруч показані характеристики, ціна й наявність.", true) + `<section class="page-section"><div class="container">${note}<div class="compare-scroll"><table class="compare-table"><thead><tr><th>Параметр</th>${head}</tr></thead><tbody>${compatible.some(product => displaySku(product)) ? `<tr><th>Код товару</th>${cells(product => escapeHtml(displaySku(product) || "—"))}</tr>` : ""}${rows}<tr><th>Наявність</th>${cells(product => escapeHtml(product.availabilityLabel || "Наявність уточнюйте"))}</tr><tr><th>Ціна</th>${cells(product => Number(product.price) > 0 ? `<strong>${salesUnits.price(product.price, product, money)}</strong>` : salesUnits.requestLabel(product) || "Ціну уточнюйте")}</tr><tr><th>Дія</th>${cells(product => `<a class="button button--secondary" href="${productUrl(product)}">Переглянути</a>`)}</tr></tbody></table></div><button class="button button--secondary compare-clear" type="button" data-compare-clear>Очистити порівняння</button></div></section>`;
   }
   function bindCompare() {
     document.querySelector("main")?.addEventListener("click", event => {

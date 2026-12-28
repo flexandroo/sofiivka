@@ -108,9 +108,9 @@ function categoryCrumbs(taxonomy, category, fullNames = false) {
   return items;
 }
 
-function priceLabel(pricing) {
+function priceLabel(pricing, product) {
   if (knownPrice(pricing)) return salesUnits.price(pricing.amount, pricing.unit, money);
-  return "Ціну уточнюйте";
+  return salesUnits.requestLabel(product) || "Ціну уточнюйте";
 }
 
 const AVAILABILITY_LABEL = {
@@ -281,7 +281,7 @@ export function renderProduct({ product, relatedProducts = [], bootstrap, origin
 <h1>${escapeHtml(product.title)}</h1>
 <p>${brand ? `<a href="/brands/${escapeHtml(encodeURIComponent(brand.id))}">${escapeHtml(brand.name)}</a> · ` : ""}${sku ? `Артикул: ${escapeHtml(sku)}` : ""}</p>
 ${images[0] ? `<img src="${escapeHtml(images[0])}" alt="${escapeHtml(clean(product.title))}" width="320" height="320" fetchpriority="high" decoding="async">` : ""}
-<p class="ssr-price">${oldPrice}${escapeHtml(priceLabel(pricing))}</p>
+<p class="ssr-price">${oldPrice}${escapeHtml(priceLabel(pricing, product))}</p>
 <p>${escapeHtml(availabilityLabel(status))}</p>
 ${paragraphsOf(product).map(paragraph => `<p>${escapeHtml(paragraph)}</p>`).join("\n")}
 ${specifications.length ? `<h2>Характеристики</h2><dl>${specifications.map(([label, value]) => `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd>`).join("")}</dl>` : ""}
@@ -296,7 +296,7 @@ ${related.length ? `<h2>Схожі товари</h2><ul>${related.map(item => `<
 
 function listingMarkup(products) {
   if (!products.length) return "";
-  return `<h2>Товари</h2><ul>${products.filter(item => item?.slug).map(item => `<li><a href="/product/${escapeHtml(encodeURIComponent(item.slug))}">${escapeHtml(item.title)}</a> — ${escapeHtml(priceLabel(item.pricing))}</li>`).join("")}</ul>`;
+  return `<h2>Товари</h2><ul>${products.filter(item => item?.slug).map(item => `<li><a href="/product/${escapeHtml(encodeURIComponent(item.slug))}">${escapeHtml(item.title)}</a> — ${escapeHtml(priceLabel(item.pricing, item))}</li>`).join("")}</ul>`;
 }
 
 function collectionSchema(url, name, description, products, origin) {

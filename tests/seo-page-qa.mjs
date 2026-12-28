@@ -243,6 +243,12 @@ const onRequest = renderProduct({ product: { ...product, pricing: { amount: null
 assert.equal(onRequest.schemas["schema-product"], undefined);
 assert.match(onRequest.body, /Ціну уточнюйте/);
 assert.match(onRequest.body, /Наявність уточнюйте/);
+const quoted = renderProduct({ product: { ...product, badges: ["Ціна за запитом"],
+  pricing: { amount: null, priceStatus: "on_request" } }, bootstrap, origin });
+assert.match(quoted.body, /Ціна за запитом/);
+assert.equal(quoted.schemas["schema-product"], undefined);
+assert.doesNotMatch(renderProduct({ product: { ...product, badges: ["Ціна за запитом"] },
+  bootstrap, origin }).body, /Ціна за запитом/);
 
 // Taxonomy follows the client: hidden categories do not resolve, hierarchy must match.
 const taxonomy = createTaxonomy(categories);

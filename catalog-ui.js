@@ -256,7 +256,7 @@ window.sofievkaCatalogUIReady = (async function () {
     const purchasable = hasPrice && !["out_of_stock", "discontinued"].includes(status);
     const primaryAction = purchasable
       ? `<button class="product-card__buy${cartQuantity ? " is-in-cart" : ""}" type="button" data-add="${escapeHtml(product.id)}" aria-label="${escapeHtml(cartQuantity ? `У кошику ${salesUnits.quantityLabel(cartQuantity, product)} Додати ще` : `Додати ${title} до кошика`)}">${cartQuantity ? `У кошику · ${salesUnits.quantityLabel(cartQuantity, product)}` : "До кошика"}</button>`
-      : `<a class="product-card__buy product-card__buy--consult" href="/contact?product=${encodeURIComponent(product.id)}#contact-form">${hasPrice ? "Уточнити наявність" : "Запитати ціну"}</a>`;
+      : `<a class="product-card__buy product-card__buy--consult" href="/contact?product=${encodeURIComponent(product.id)}#contact-form">${hasPrice ? "Уточнити наявність" : salesUnits.requestLabel(product) || "Запитати ціну"}</a>`;
     // Without a price the card says it once, on the button; an unknown stock status is not repeated either.
     const statusMarkup = hasPrice || status === "in_stock" || status === "out_of_stock"
       ? `<span class="product-card__status product-card__status--${inStock ? "available" : status === "out_of_stock" ? "unavailable" : "pending"}"><i aria-hidden="true"></i>${escapeHtml(statusLabel)}</span>`

@@ -23,7 +23,10 @@
     return Object.freeze({ count, positions: lines.length, mixed, label: `${count} ${mixed ? "поз." : label(lines[0]?.product)}` });
   }
 
-  const units = Object.freeze({ code, label, suffix, price, quantityLabel, wholeQuantity, basket });
+  // A price request badge is an opt-in label. A later numeric price takes precedence.
+  const requestLabel = product => product?.pricing?.priceStatus === "on_request"
+    && product.badges?.includes("Ціна за запитом") ? "Ціна за запитом" : "";
+  const units = Object.freeze({ code, label, suffix, price, requestLabel, quantityLabel, wholeQuantity, basket });
   if (typeof module !== "undefined" && module.exports) module.exports = units;
   if (typeof window !== "undefined") window.sofievkaSalesUnits = units;
 })();

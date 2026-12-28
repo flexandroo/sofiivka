@@ -91,7 +91,8 @@ export async function run(db) {
     "12407771001", "12572491002", "12584081002", "12587981002", "12611531001", "12686741001",
   ];
   const other = "rehau-unreviewed";
-  assert.equal(PUBLIC_PRODUCT_IDS.length, skus.length);
+  const rehauIds = PUBLIC_PRODUCT_IDS.filter(id => id.startsWith("rehau-"));
+  assert.equal(rehauIds.length, skus.length);
   assert.equal(await value("public._storefront_visible('rehau', $1)", [installation]), false);
   await db.query(`insert into public.categories (stable_id, slug, title, parent_id, level)
     select $1, $1, $1, internal_id, 2 from public.categories where stable_id = 'water-supply'
@@ -101,21 +102,70 @@ export async function run(db) {
     select item.id, item.sku, item.id, 'Монтаж REHAU ' || item.sku, 'Монтаж', item.sku, b.internal_id,
       c.internal_id, 150, 'known', 'in_stock', 'published'
     from unnest($1::text[], $2::text[]) item(id,sku) cross join public.brands b cross join public.categories c
-    where b.stable_id='rehau' and c.stable_id=$3`, [[...PUBLIC_PRODUCT_IDS, other], [...skus, "TEST-NEW"], installation]);
+    where b.stable_id='rehau' and c.stable_id=$3`, [[...rehauIds, other], [...skus, "TEST-NEW"], installation]);
   await db.query(`select public._admin_refresh_catalog(array_agg(internal_id))
-    from public.products where legacy_id = any($1::text[])`, [[...PUBLIC_PRODUCT_IDS, other]]);
+    from public.products where legacy_id = any($1::text[])`, [[...rehauIds, other]]);
   assert.equal(await value("(select count(*) from public.catalog_product_cards where category_id=$1)", [installation]), skus.length + 1);
   await db.exec("set role anon");
   const updated = await value("public.get_catalog_bootstrap()");
   assert.equal(updated.brandCounts.rehau, skus.length);
   assert.equal(updated.categoryCounts[installation], skus.length);
   const listing = await value("public.get_catalog_products(scope_category => $1, scope_brand => 'rehau')", [installation]);
-  assert.deepEqual(listing.products.map(p => p.id).sort(), [...PUBLIC_PRODUCT_IDS].sort());
+  assert.deepEqual(listing.products.map(p => p.id).sort(), [...rehauIds].sort());
   assert.equal((await value("public.get_catalog_facets(scope_brand => 'rehau')")).categoryCounts[installation], skus.length);
   assert.equal(await value("public.get_catalog_product($1)", [other]), null);
   assert.equal(await value("public.get_catalog_product_by_slug($1)", [other]), null);
   await assert.rejects(order(other, "cash_on_pickup"), /недоступні/);
-  assert.ok((await order(PUBLIC_PRODUCT_IDS[0], "cash_on_pickup")).number);
+  assert.ok((await order(rehauIds[0], "cash_on_pickup")).number);
+  await db.exec("reset role");
+
+  // In each newly reviewed group, publish a sibling in the underlying catalogue
+  // to catch accidental category-wide access in listings, details and checkout.
+  const groups = [
+    ["buderus", "heating-controllers", ["buderus-7738110073", "buderus-7738110123", "buderus-7738110125",
+      "buderus-7738110139", "buderus-logamatic-rc100"]],
+    ["focus", "pellet-hoppers-augers", ["focus-бпл0-4", "focus-бпл0-6", "focus-бпл1-0", "focus-бпл1-7",
+      "focus-г2-бпл", "focus-рб", "focus-ш17-90"]],
+    ["general-fittings", installation, ["general-fittings-ac0080h160000h"]],
+    ["hunter", "irrigation-installation", ["hunter-flex-sg", "hunter-hsbe-050", "hunter-hsbe-075", "hunter-sj-706"]],
+    ["hunter", "irrigation-tools", ["hunter-172000", "hunter-mptool"]],
+    ["focus", "heating-sensors-modules", ["focus-econet"]]
+  ];
+  const approved = groups.flatMap(([, , ids]) => ids);
+  assert.deepEqual(PUBLIC_PRODUCT_IDS, [...rehauIds, ...approved]);
+  // The two Hunter categories were introduced after the local seed.
+  await db.exec(`insert into public.categories (stable_id, slug, title, parent_id, level)
+    select leaf.id, leaf.id, leaf.id, parent.internal_id, parent.level + 1 from public.categories parent
+    cross join (values ('irrigation-tools'), ('irrigation-installation')) leaf(id)
+    where parent.stable_id = 'irrigation' on conflict (stable_id) do nothing`);
+  const fixtures = groups.flatMap(([brand, category, ids]) =>
+    [...ids, "unreviewed-" + category].map(id => ({ brand, category, id })));
+  await db.query(`insert into public.products (legacy_id, sku, slug, title, short_title, model, brand_id,
+      primary_category_id, amount, price_status, inventory_status, publication_status)
+    select item.id, item.id, item.id, item.id, item.id, item.id, b.internal_id, c.internal_id,
+      150, 'known', 'in_stock', 'published'
+    from jsonb_to_recordset($1::jsonb) item(id text, brand text, category text)
+    join public.brands b on b.stable_id = item.brand
+    join public.categories c on c.stable_id = item.category`, [JSON.stringify(fixtures)]);
+  const ids = fixtures.map(item => item.id);
+  await db.query(`select public._admin_refresh_catalog(array_agg(internal_id))
+    from public.products where legacy_id = any($1::text[])`, [ids]);
+  assert.equal(await value("(select count(*) from public.catalog_product_cards where legacy_id = any($1::text[]))", [ids]), ids.length);
+  await db.exec("set role anon");
+  assert.equal((await value("public.get_catalog_bootstrap()")).totalProducts, updated.totalProducts + approved.length);
+  for (const [brand, category, expected] of groups) {
+    const page = await value("public.get_catalog_products(scope_brand => $1, scope_category => $2)", [brand, category]);
+    assert.deepEqual(page.products.map(p => p.id).sort(), [...expected].sort(), category);
+    const sibling = "unreviewed-" + category;
+    assert.equal(await value("public.get_catalog_product_by_slug($1)", [sibling]), null);
+    await assert.rejects(order(sibling, "cash_on_pickup"), /недоступні/);
+  }
+  assert.equal((await value("public.get_catalog_product_by_slug('focus-econet')")).product.id, "focus-econet");
+  const reviewedOrder = await value("public.crm_submit_order($1)", [{
+    name: "Тест", phone: "0501122334", items: approved.map(id => ({ id, quantity: 1 })),
+    delivery: "pickup", paymentMethod: "cash_on_pickup"
+  }]);
+  assert.ok(reviewedOrder.number);
   await db.exec("reset role");
   console.log("storefront-release passed");
 }

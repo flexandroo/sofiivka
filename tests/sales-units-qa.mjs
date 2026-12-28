@@ -54,6 +54,10 @@ assert.equal(reloaded.window.__unitHooks.cartTotals([["pipe", 5]]).total, 500);
 vm.runInContext(read("catalog-ui.js"), ctx);
 await ctx.window.sofievkaCatalogUIReady;
 const card = ctx.window.sofievkaCatalogUI.renderProductCard(pipe, { cart: { pipe: 3 } });
+const request = { ...piece, price: null, badges: ["Ціна за запитом"],
+  pricing: { priceStatus: "on_request", amount: null, currency: "UAH" } };
+assert.match(ctx.window.sofievkaCatalogUI.renderProductCard(request), /Ціна за запитом/);
+assert.doesNotMatch(ctx.window.sofievkaCatalogUI.renderProductCard({ ...piece, badges: request.badges }), /Ціна за запитом/);
 assert.match(card, /100 грн\/м/); assert.match(card, /У кошику 3 м Додати ще/);
 assert.doesNotMatch(ctx.window.sofievkaCatalogUI.renderProductCard(piece), /грн\/м/);
 const oldUi=sandbox();delete oldUi.window.sofievkaSalesUnits;
