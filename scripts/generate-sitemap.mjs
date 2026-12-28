@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { productPath, publicCatalogRpc, readPublicCatalog } from "../lib/catalog-seo-source.mjs";
 import { isRehauAssembly } from "../catalog/rehau-storefront.mjs";
+import { productIdBatches } from "../catalog/data-source.mjs";
 
 // Pages that must stay out of search: private, per-visitor or result pages and page templates.
 export const SITEMAP_EXCLUDED_PAGES = Object.freeze(new Set([
@@ -155,14 +156,7 @@ async function localCatalog(root) {
   return { categories: snapshot.categories, brands: snapshot.brands, categoryCounts, brandCounts, products: published };
 }
 
-function normalizePublicProductIds(values) {
-  if (!Array.isArray(values)) return null;
-  const ids = [...new Set(values.map(String).map(value => value.trim()).filter(Boolean))];
-  if (ids.length > 96) throw new Error("The public product allowlist supports at most 96 products.");
-  return ids;
-}
-
-function normalizePublicBrandIds(values) {
+function normalizePublicIds(values) {
   if (!Array.isArray(values)) return null;
   return [...new Set(values.map(String).map(value => value.trim()).filter(Boolean))];
 }
@@ -172,7 +166,7 @@ function normalizePublicBrandCategoryScopes(values) {
   const byBrand = new Map();
   for (const value of values) {
     const brandId = String(value?.brandId || "").trim();
-    const categoryIds = normalizePublicBrandIds(value?.categoryIds) || [];
+    const categoryIds = normalizePublicIds(value?.categoryIds) || [];
     if (!brandId || !categoryIds.length) continue;
     const categories = byBrand.get(brandId) || new Set();
     for (const categoryId of categoryIds) categories.add(categoryId);
@@ -215,7 +209,7 @@ async function readVisibleSupabaseCatalog(supabase, { publicProductIds, publicBr
   }
   const scopes = [];
   if (publicBrandIds?.length) scopes.push({ brand_ids: publicBrandIds });
-  if (publicProductIds?.length) scopes.push({ product_ids: publicProductIds });
+  for (const ids of productIdBatches(publicProductIds || [])) scopes.push({ product_ids: ids });
   for (const scope of publicBrandCategoryScopes || []) scopes.push({ brand_ids: [scope.brandId], category_ids: scope.categoryIds });
   if (!scopes.length) {
     return { ...bootstrap, products: [] };
@@ -241,8 +235,8 @@ export async function writeSeoFiles({ root, outputDirectory, config, env = proce
   let catalogSource = "local";
   let settings = null;
   let posts = [];
-  const publicProductIds = normalizePublicProductIds(config.publicProductIds);
-  const publicBrandIds = normalizePublicBrandIds(config.publicBrandIds);
+  const publicProductIds = normalizePublicIds(config.publicProductIds);
+  const publicBrandIds = normalizePublicIds(config.publicBrandIds);
   const publicBrandCategoryScopes = normalizePublicBrandCategoryScopes(config.publicBrandCategoryScopes);
   if (requireComplete && !config.supabase) throw new Error("Production Supabase sitemap requires Supabase configuration");
   if (config.supabase) {

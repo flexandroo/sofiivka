@@ -87,6 +87,11 @@ globalThis.fetch = async (url, options) => {
   const name = String(url).split("/rpc/")[1];
   const body = JSON.parse(options.body);
   calls.push(name);
+  if (body.product_ids) {
+    assert.ok(body.product_ids.length <= 96);
+    const products = body.product_ids.map(id => ({ id, slug: id, primaryCategoryId: "boilers", brandId: "wilo" }));
+    return { ok: true, status: 200, json: async () => ({ products, total: products.length, hasMore: false }) };
+  }
   const json = name === "get_catalog_bootstrap" ? { categories, brands: [{ id: "wilo", visibility: "catalog" }, { id: "termojet", visibility: "catalog" }], categoryCounts: { heating: 1, boilers: 1 }, brandCounts: { wilo: 1 } }
     : name === "get_catalog_products" && body.brand_ids ? {
       products: [{ id: "tj-1", slug: "termojet-1", primaryCategoryId: "boilers", brandId: "termojet" }],
@@ -146,6 +151,15 @@ try {
   });
   assert.equal(openedBrandCategory.products, 1);
   assert.equal(calls.filter(name => name === "get_catalog_products").length, 1, "the selected brand/category scope is fetched once");
+  calls.length = 0;
+  const many = await writeSeoFiles({
+    root: site, outputDirectory: out, env: { SOFIEVKA_SITE_URL: "https://shop.test" }, log: () => {},
+    config: { environment: "production", publicProductIds: Array.from({ length: 120 }, (_, i) => "part-" + i),
+      supabase: { url: "https://stub.supabase.co", publishableKey: "x" } }
+  });
+  assert.equal(many.products, 120);
+  assert.equal(calls.filter(name => name === "get_catalog_products").length, 2);
+  assert.match(fs.readFileSync(path.join(out, "sitemap.xml"), "utf8"), /\/product\/part-119/);
 } finally {
   globalThis.fetch = realFetch;
   fs.rmSync(temp, { recursive: true, force: true });

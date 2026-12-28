@@ -43,8 +43,6 @@ const config = {
   supabase: null
 };
 
-if (config.publicProductIds.length > 96) throw new Error("The public product allowlist supports at most 96 products.");
-
 if (source === "supabase") {
   const url = String(process.env.SUPABASE_URL || "").trim().replace(/\/+$/, "");
   const publishableKey = String(process.env.SUPABASE_PUBLISHABLE_KEY || "").trim();

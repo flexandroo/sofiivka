@@ -1,6 +1,68 @@
-// Products visible on the public storefront. Keep this list deliberately small:
-// scoped catalogue RPCs accept at most 96 product IDs per request.
-//
+// A category can also contain older, unrelated cards. Only these reviewed
+// articles from the 1C export belong in the public selection.
+export const REVIEWED_1C_GROUPS = Object.freeze([
+  ["altep", "pellet-burners", [
+    "altep-pellet-burner-50", "altep-pellet-burner-80",
+  ]],
+  ["baxi", "flue-systems", [
+    "baxi-710268901", "baxi-710682001", "baxi-710682101", "baxi-71071520",
+    "baxi-710715601", "baxi-710716401", "baxi-710716801", "baxi-71403641",
+    "baxi-71403661", "baxi-71403671", "baxi-71403731", "baxi-714094610",
+    "baxi-71411971", "baxi-71413571", "baxi-714135812", "baxi-714136210",
+    "baxi-770081101", "baxi-khg714059714", "baxi-khg714088711", "baxi-khg714101710",
+    "baxi-khg71401041", "baxi-khg714018010", "baxi-khg714059211", "baxi-khg714059410",
+    "baxi-khg714059514", "baxi-khg714059813", "baxi-khg714059910", "baxi-khg714061512",
+    "baxi-khg714088510", "baxi-khg714088610", "baxi-khg714088810", "baxi-khg714088910",
+    "baxi-khg714089010", "baxi-khg71409351", "baxi-khg714093910", "baxi-khg714094410",
+    "baxi-khg714099710", "baxi-khg714100010", "baxi-khg714101410", "baxi-khg714101510",
+    "baxi-khg714101810", "baxi-khg714101910", "baxi-khg714103910", "baxi-khg714119810",
+    "baxi-khw714096910", "baxi-kug714133311", "baxi-kug714133810", "baxi-jlg18120",
+    "baxi-ck01-71-mt7-00-02", "baxi-se-00-15-s", "baxi-se-00-21-s", "baxi-se-00-22-s",
+    "baxi-71-mt7-00-05",
+  ]],
+  ["baxi", "room-thermostats", [
+    "baxi-710433601",
+  ]],
+  ["baxi", "heating-sensors-modules", [
+    "baxi-710440804", "baxi-710487302", "baxi-710503701", "baxi-khg714062111",
+    "baxi-khg714078810", "baxi-khg714061911", "baxi-khg714076810", "baxi-khg714078013",
+    "baxi-khg714078410", "baxi-khg714078910", "baxi-khg714079010", "baxi-khw714087410",
+    "baxi-4300200051", "baxi-5663770", "baxi-60553", "baxi-710046200",
+    "baxi-8434260", "baxi-8434820", "baxi-8435500",
+  ]],
+  ["baxi", "pressure-tanks", [
+    "baxi-710583802", "baxi-5671070",
+  ]],
+  ["baxi", "boiler-hydraulic-nodes", [
+    "baxi-710678301", "baxi-ksl714110510",
+  ]],
+  ["baxi", "branded-heating-accessories", [
+    "baxi-714125610", "baxi-khg714135410", "baxi-10706", "baxi-10707",
+    "baxi-10755", "baxi-11100000039", "baxi-11100000102", "baxi-31004100",
+    "baxi-4300200088", "baxi-446133398", "baxi-4500100029", "baxi-4500100030",
+    "baxi-4500300007", "baxi-5112510", "baxi-5203930", "baxi-5403130",
+    "baxi-5405320", "baxi-5405330", "baxi-5405960", "baxi-5409580",
+    "baxi-5653610", "baxi-5657840", "baxi-5676960", "baxi-5670730",
+    "baxi-5691540", "baxi-5702460", "baxi-606930", "baxi-609570",
+    "baxi-616160", "baxi-616170", "baxi-618470", "baxi-710045500",
+    "baxi-710046300", "baxi-710046600", "baxi-710047100", "baxi-710048300",
+    "baxi-710048500", "baxi-766208100", "baxi-8419060", "baxi-8422570",
+    "baxi-8620300", "baxi-8630390", "baxi-9950760", "baxi-9950600",
+  ]],
+  ["baxi", "heating-controllers", [
+    "baxi-khg714078111", "baxi-khg714078212",
+  ]],
+  ["baxi", "heating-valves", [
+    "baxi-khg714106610", "baxi-710047300",
+  ]],
+  ["baxi", "boiler-fans", [
+    "baxi-4300100019", "baxi-5663810",
+  ]],
+  ["hunter", "irrigation-installation", [
+    "hunter-606800", "hunter-458200",
+  ]],
+].map(([brand, category, ids]) => Object.freeze([brand, category, Object.freeze(ids)])));
+
 // Individually reviewed items, in storefrontScope order. Keep other items
 // in these categories private until they are reviewed.
 export const PUBLIC_PRODUCT_IDS = Object.freeze([
@@ -55,6 +117,7 @@ export const PUBLIC_PRODUCT_IDS = Object.freeze([
   "buderus-7738111128",
   "buderus-7747011956",
   "buderus-7747301952",
+  ...REVIEWED_1C_GROUPS.flatMap(([, , ids]) => ids),
 ]);
 
 // Entire public brands. Their published products are opened without exposing

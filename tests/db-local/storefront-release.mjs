@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { PUBLIC_PRODUCT_IDS, PUBLIC_BRAND_IDS, PUBLIC_BRAND_CATEGORY_SCOPES } from "../../catalog/public-product-ids.mjs";
+import { PUBLIC_PRODUCT_IDS, PUBLIC_BRAND_IDS, PUBLIC_BRAND_CATEGORY_SCOPES, REVIEWED_1C_GROUPS } from "../../catalog/public-product-ids.mjs";
 
 export async function run(db) {
   const value = async (sql, args = []) => (await db.query("select " + sql + " as r", args)).rows[0].r;
@@ -133,6 +133,11 @@ export async function run(db) {
     ["hunter", "irrigation-tools", ["hunter-172000", "hunter-mptool"]],
     ["focus", "heating-sensors-modules", ["focus-econet"]]
   ];
+  for (const [brand, category, ids] of REVIEWED_1C_GROUPS) {
+    const group = groups.find(([b, c]) => b === brand && c === category);
+    if (group) group[2].push(...ids);
+    else groups.push([brand, category, ids]);
+  }
   const approved = groups.flatMap(([, , ids]) => ids);
   assert.deepEqual([...PUBLIC_PRODUCT_IDS].sort(), [...rehauIds, ...approved].sort());
   // The two Hunter categories were introduced after the local seed.
@@ -141,7 +146,7 @@ export async function run(db) {
     cross join (values ('irrigation-tools'), ('irrigation-installation')) leaf(id)
     where parent.stable_id = 'irrigation' on conflict (stable_id) do nothing`);
   const fixtures = groups.flatMap(([brand, category, ids]) =>
-    [...ids, "unreviewed-" + category].map(id => ({ brand, category, id })));
+    [...ids, "unreviewed-" + brand + "-" + category].map(id => ({ brand, category, id })));
   await db.query(`insert into public.products (legacy_id, sku, slug, title, short_title, model, brand_id,
       primary_category_id, amount, price_status, inventory_status, publication_status)
     select item.id, item.id, item.id, item.id, item.id, item.id, b.internal_id, c.internal_id,
@@ -156,18 +161,21 @@ export async function run(db) {
   await db.exec("set role anon");
   assert.equal((await value("public.get_catalog_bootstrap()")).totalProducts, updated.totalProducts + approved.length);
   for (const [brand, category, expected] of groups) {
-    const page = await value("public.get_catalog_products(scope_brand => $1, scope_category => $2)", [brand, category]);
+    const page = await value("public.get_catalog_products(scope_brand => $1, scope_category => $2, page_size => 96)", [brand, category]);
     assert.deepEqual(page.products.map(p => p.id).sort(), [...expected].sort(), category);
-    const sibling = "unreviewed-" + category;
+    const sibling = "unreviewed-" + brand + "-" + category;
     assert.equal(await value("public.get_catalog_product_by_slug($1)", [sibling]), null);
     await assert.rejects(order(sibling, "cash_on_pickup"), /недоступні/);
   }
   assert.equal((await value("public.get_catalog_product_by_slug('focus-econet')")).product.id, "focus-econet");
-  const reviewedOrder = await value("public.crm_submit_order($1)", [{
-    name: "Тест", phone: "0501122334", items: approved.map(id => ({ id, quantity: 1 })),
-    delivery: "pickup", paymentMethod: "cash_on_pickup"
-  }]);
-  assert.ok(reviewedOrder.number);
+  for (let i = 0; i < approved.length; i += 25) {
+    const reviewedOrder = await value("public.crm_submit_order($1)", [{
+      name: "Тест", phone: String(501122300 + i).padStart(10, "0"),
+      items: approved.slice(i, i + 25).map(id => ({ id, quantity: 1 })),
+      delivery: "pickup", paymentMethod: "cash_on_pickup"
+    }]);
+    assert.ok(reviewedOrder.number);
+  }
   await db.exec("reset role");
   console.log("storefront-release passed");
 }

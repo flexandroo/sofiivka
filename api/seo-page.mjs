@@ -14,6 +14,7 @@ import { catalogProductTitle, escapeHtml, faqSchema, jsonForScript, organization
 import { PUBLIC_BRAND_CATEGORY_SCOPES, PUBLIC_BRAND_IDS, PUBLIC_PRODUCT_IDS } from "../catalog/public-product-ids.mjs";
 import { isRehauAssembly } from "../catalog/rehau-storefront.mjs";
 import { sortStorefrontProducts } from "../catalog/storefront-order.mjs";
+import { productIdBatches } from "../catalog/data-source.mjs";
 
 export { escapeHtml, productGtin };
 const REQUEST_TIMEOUT_MS = 4000;
@@ -526,12 +527,7 @@ async function loadBootstrap(rpc, now) {
   return request;
 }
 
-function normalizePublicProductIds(values) {
-  if (!Array.isArray(values)) return null;
-  return [...new Set(values.map(String).map(value => value.trim()).filter(Boolean))].slice(0, 96);
-}
-
-function normalizePublicBrandIds(values) {
+function normalizePublicIds(values) {
   if (!Array.isArray(values)) return null;
   return [...new Set(values.map(String).map(value => value.trim()).filter(Boolean))];
 }
@@ -541,7 +537,7 @@ function normalizePublicBrandCategoryScopes(values) {
   const byBrand = new Map();
   for (const value of values) {
     const brandId = String(value?.brandId || "").trim();
-    const categoryIds = normalizePublicBrandIds(value?.categoryIds) || [];
+    const categoryIds = normalizePublicIds(value?.categoryIds) || [];
     if (!brandId || !categoryIds.length) continue;
     const categories = byBrand.get(brandId) || new Set();
     for (const categoryId of categoryIds) categories.add(categoryId);
@@ -551,8 +547,8 @@ function normalizePublicBrandCategoryScopes(values) {
 }
 
 function publicPolicy(publicProductIds, publicBrandIds, publicBrandCategoryScopes) {
-  const ids = normalizePublicProductIds(publicProductIds);
-  const brands = normalizePublicBrandIds(publicBrandIds);
+  const ids = normalizePublicIds(publicProductIds);
+  const brands = normalizePublicIds(publicBrandIds);
   const scopes = normalizePublicBrandCategoryScopes(publicBrandCategoryScopes);
   if (ids === null && brands === null && scopes === null) return null;
   const idSet = new Set(ids || []);
@@ -577,8 +573,8 @@ async function visibleCatalog(rpc, bootstrap, publicProductIds, publicBrandIds, 
   if (memory.visibleCatalogs.has(cacheKey)) return memory.visibleCatalogs.get(cacheKey);
   const request = (async () => {
     const groups = [];
-    if (policy.ids.length) {
-      const listing = await rpc("get_catalog_products", { product_ids: policy.ids, page_number: 1, page_size: policy.ids.length });
+    for (const ids of productIdBatches(policy.ids)) {
+      const listing = await rpc("get_catalog_products", { product_ids: ids, page_number: 1, page_size: ids.length });
       groups.push(listing?.products || []);
     }
     if (policy.brands.length) {
@@ -672,8 +668,8 @@ function safeDecode(value) {
 // Decides what a request gets. Pure of the HTTP response, so tests drive it directly.
 export async function resolvePage({ kind, slug, id, path, postKind, legacyPath = false, legacySection, legacyType, search = "", rpc, origin, now = Date.now(), allowedProductIds = null, allowedBrandIds = null, allowedBrandCategoryScopes = null }) {
   const filtered = hasFilterParams(search);
-  const allowedIds = normalizePublicProductIds(allowedProductIds);
-  const allowedBrands = normalizePublicBrandIds(allowedBrandIds);
+  const allowedIds = normalizePublicIds(allowedProductIds);
+  const allowedBrands = normalizePublicIds(allowedBrandIds);
   const allowedScopes = normalizePublicBrandCategoryScopes(allowedBrandCategoryScopes);
   const policy = publicPolicy(allowedIds, allowedBrands, allowedScopes);
   if (kind === "post") {

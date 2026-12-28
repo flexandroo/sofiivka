@@ -57,8 +57,23 @@ const snapshot = Object.freeze({
 const source = () => new LocalCatalogDataSource({ snapshotProvider: () => snapshot, publicOnly: true });
 const hidden = new PublicVisibilityCatalogDataSource({ source: source(), productIds: [], brandIds: [] });
 
+const calls = [];
+const many = new PublicVisibilityCatalogDataSource({
+  productIds: Array.from({ length: 195 }, (_, i) => "ID-" + i),
+  source: {
+    loadBootstrap: async () => snapshot,
+    getProductsByIds: async ids => {
+      calls.push(ids.length);
+      return { products: ids.map(id => product(id)) };
+    }
+  }
+});
+assert.equal((await many.loadBootstrap()).totalProducts, 195);
+assert.deepEqual(calls, [96, 96, 3]);
+assert.deepEqual((await many.listProducts({ productIds: ["ID-194"] })).products.map(p => p.id), ["ID-194"]);
+
 const rehauIds = PUBLIC_PRODUCT_IDS.filter(id => id.startsWith("rehau-"));
-assert.equal(PUBLIC_PRODUCT_IDS.length, 50);
+assert.equal(PUBLIC_PRODUCT_IDS.length, 181);
 assert.equal(new Set(PUBLIC_PRODUCT_IDS).size, PUBLIC_PRODUCT_IDS.length);
 assert.equal(rehauIds.length, 24);
 assert.ok(rehauIds.every(id => /^rehau-[a-z0-9]+$/.test(id)));

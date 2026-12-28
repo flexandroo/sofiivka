@@ -6,6 +6,13 @@ const requiredSnapshotKeys = Object.freeze([
   "attributeDefinitions"
 ]);
 
+// A selection can span several requests. The RPC limit applies to each request.
+export function productIdBatches(ids) {
+  const batches = [];
+  for (let i = 0; i < ids.length; i += 96) batches.push(ids.slice(i, i + 96));
+  return batches;
+}
+
 export class CatalogDataSource {
   async getCatalogVersion() {
     throw new Error("CatalogDataSource.getCatalogVersion() must be implemented");

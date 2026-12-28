@@ -297,6 +297,17 @@ assert.equal(hiddenCategory.page.robots, "noindex,follow");
 assert.doesNotMatch(hiddenCategory.page.body, /Котел 1/);
 const openedProduct = await resolvePage({ kind: "product", slug: "kotel-1", origin, rpc: rpcWith({ get_catalog_product_by_slug: () => ({ product }) }), allowedProductIds: ["P-1"] });
 assert.ok(openedProduct.page);
+const manyIds = [...Array.from({ length: 96 }, (_, i) => "id-" + i), "P-1"];
+assert.ok((await resolve({ kind: "product", slug: "kotel-1", allowedProductIds: manyIds },
+  { get_catalog_product_by_slug: () => ({ product }) })).page);
+const batchSizes = [];
+await resolve({ kind: "catalog", path: "heating/boilers", allowedProductIds: manyIds }, {
+  get_catalog_products: body => {
+    batchSizes.push(body.product_ids.length);
+    return { products: body.product_ids.includes("P-1") ? [product] : [], hasMore: false };
+  }
+});
+assert.deepEqual(batchSizes, [96, 1]);
 const openedBrandProduct = await resolvePage({ kind: "product", slug: "kotel-1", origin, rpc: rpcWith({ get_catalog_product_by_slug: () => ({ product }) }), allowedProductIds: [], allowedBrandIds: ["wilo"] });
 assert.ok(openedBrandProduct.page);
 const openedBrandCategoryProduct = await resolvePage({

@@ -1,9 +1,8 @@
-import { CatalogDataSource, normalizeScopedQuery } from "./data-source.mjs";
+import { CatalogDataSource, normalizeScopedQuery, productIdBatches } from "./data-source.mjs";
 import { isRehauAssembly } from "./rehau-storefront.mjs";
 import { sortStorefrontProducts } from "./storefront-order.mjs";
 
 const EMPTY_PRODUCTS = Object.freeze([]);
-const MAX_PUBLIC_PRODUCTS = 96;
 const PUBLIC_PAGE_SIZE = 96;
 const MAX_PUBLIC_PAGES = 400;
 
@@ -22,9 +21,6 @@ export class PublicVisibilityCatalogDataSource extends CatalogDataSource {
     if (!options.source) throw new TypeError("PublicVisibilityCatalogDataSource requires a source");
     this.#source = options.source;
     this.#ids = normalizeIds(options.productIds);
-    if (this.#ids.length > MAX_PUBLIC_PRODUCTS) {
-      throw new RangeError(`The public product allowlist supports at most ${MAX_PUBLIC_PRODUCTS} products`);
-    }
     this.#idSet = new Set(this.#ids);
     this.#brandIds = normalizeIds(options.brandIds);
     this.#brandIdSet = new Set(this.#brandIds);
@@ -110,7 +106,7 @@ export class PublicVisibilityCatalogDataSource extends CatalogDataSource {
 
   async getProductsByIds(legacyIds = [], options = {}) {
     if (!this.#hasPolicyEntries()) return Object.freeze({ version: null, total: 0, products: EMPTY_PRODUCTS });
-    const ids = normalizeIds(legacyIds).slice(0, MAX_PUBLIC_PRODUCTS);
+    const ids = normalizeIds(legacyIds).slice(0, PUBLIC_PAGE_SIZE);
     if (!ids.length) return Object.freeze({ version: null, total: 0, products: EMPTY_PRODUCTS });
     const result = await this.#source.getProductsByIds(ids, options);
     const products = Object.freeze((result?.products || []).filter(product => this.#isAllowed(product)));
@@ -185,7 +181,8 @@ export class PublicVisibilityCatalogDataSource extends CatalogDataSource {
     if (!this.#hasPolicyEntries()) return EMPTY_PRODUCTS;
     if (!this.#cardsPromise || options.force) {
       this.#cardsPromise = Promise.all([
-        this.#ids.length ? this.#source.getProductsByIds(this.#ids, options).then(result => result?.products || []) : EMPTY_PRODUCTS,
+        ...productIdBatches(this.#ids).map(ids =>
+          this.#source.getProductsByIds(ids, options).then(result => result?.products || [])),
         this.#brandIds.length ? this.#loadBrandCards(this.#brandIds, null, options) : EMPTY_PRODUCTS,
         ...this.#brandCategoryScopes.map(scope => this.#loadBrandCards([scope.brandId], scope.categoryIds, options))
       ]).then(groups => {
