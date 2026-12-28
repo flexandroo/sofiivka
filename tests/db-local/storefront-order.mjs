@@ -1,6 +1,7 @@
 // node tests/db-local/harness.mjs storefront-order.mjs
 import assert from "node:assert/strict";
 import { LocalCatalogDataSource } from "../../catalog/local-data-source.mjs";
+import { PUBLIC_BRAND_CATEGORY_SCOPES, PUBLIC_BRAND_IDS, PUBLIC_PRODUCT_IDS } from "../../catalog/public-product-ids.mjs";
 import { PublicVisibilityCatalogDataSource } from "../../catalog/public-visibility-data-source.mjs";
 import { SupabaseCatalogDataSource } from "../../catalog/supabase-data-source.mjs";
 
@@ -18,11 +19,11 @@ const products = [
   item("premium", "feniks", "solid-fuel-boilers", { heatOutputKw: 20 }, 70),
   item("basic", "feniks", "solid-fuel-boilers", { heatOutputKw: 20 }, 60),
   item("low", "feniks", "solid-fuel-boilers", { heatOutputKw: 10 }),
-  item("industrial", "baxi", "gas-boilers", { productType: "Промисловий газовий котел", heatOutputKw: 33.8 }),
-  item("no-power", "baxi", "gas-boilers", {}, null, "Газовий котел 1.01"),
-  item("compact", "baxi", "gas-boilers", { type: "Конденсаційний", heatOutputKw: 20.6 }),
-  item("compact-low", "baxi", "gas-boilers", { type: "Конденсаційний", heatOutputKw: 19.4 }),
-  item("conventional", "baxi", "gas-boilers", { type: "Традиційний, відкрита камера", heatOutputKw: 24 })
+  item("baxi-luna-duo-tec-mp-1-35", "baxi", "gas-boilers", { productType: "Промисловий газовий котел", heatOutputKw: 33.8 }),
+  item("baxi-luna-classic-1-24", "baxi", "gas-boilers", {}, null, "Газовий котел 1.01"),
+  item("baxi-duo-tec-compact-e-28", "baxi", "gas-boilers", { type: "Конденсаційний", heatOutputKw: 20.6 }),
+  item("baxi-duo-tec-compact-e-24", "baxi", "gas-boilers", { type: "Конденсаційний", heatOutputKw: 19.4 }),
+  item("baxi-eco-4s-24-i", "baxi", "gas-boilers", { type: "Традиційний, відкрита камера", heatOutputKw: 24 })
 ];
 
 async function checkDefaultPages(db, expectedIds) {
@@ -90,7 +91,8 @@ export async function run(db) {
   const snapshot = { version: "ordering", products, attributeDefinitions: {}, brands: [],
     categories: ["solid-fuel-boilers", "gas-boilers", "pellet-boilers", "pellet-burners"].map(id => ({ id, parentId: "heat-generation" })) };
   const fallback = new PublicVisibilityCatalogDataSource({
-    source: new LocalCatalogDataSource({ snapshotProvider: () => snapshot }), brandIds: ["feniks", "baxi"]
+    source: new LocalCatalogDataSource({ snapshotProvider: () => snapshot }),
+    productIds: PUBLIC_PRODUCT_IDS, brandIds: PUBLIC_BRAND_IDS, brandCategoryScopes: PUBLIC_BRAND_CATEGORY_SCOPES
   });
   for (const source of [remote, fallback]) {
     const ids = async query => (await source.listProducts(query)).products.map(p => p.id);
@@ -111,10 +113,17 @@ export async function run(db) {
       assert.equal(result.hasMore, page < 3);
       assert.deepEqual(result.products.map(p => p.id), ordered.slice((page - 1) * 3, page * 3));
     }
-    const baxi = ["conventional", "compact-low", "compact", "no-power", "industrial"];
+    const baxi = ["baxi-eco-4s-24-i", "baxi-duo-tec-compact-e-24", "baxi-duo-tec-compact-e-28",
+      "baxi-luna-classic-1-24", "baxi-luna-duo-tec-mp-1-35"];
     assert.deepEqual(await ids({ scopeBrand: "baxi" }), baxi);
     assert.deepEqual(await ids({ scopeCategory: "gas-boilers" }), baxi);
-    assert.equal((await ids({}))[0], "tank", "unfiltered catalogue retains its order");
+    // The fallback loads individual IDs first, followed by category scopes.
+    const unfiltered = await ids({ pageSize: 24 });
+    if (source === remote) assert.equal(unfiltered[0], "tank", "unfiltered catalogue retains its order");
+    else assert.deepEqual(unfiltered, [
+      ...PUBLIC_PRODUCT_IDS.filter(id => baxi.includes(id)),
+      ...products.filter(p => p.brandId === "feniks").map(p => p.id)
+    ]);
   }
   await db.exec("reset role");
   console.log("storefront-order passed");

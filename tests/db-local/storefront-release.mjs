@@ -10,6 +10,9 @@ export async function run(db) {
   }
   for (const brand of PUBLIC_BRAND_IDS) assert.equal(await value("public._storefront_visible($1, 'any')", [brand]), true);
   assert.equal(await value("public._storefront_visible('unlisted', 'any')"), false);
+  for (const category of ["gas-boilers", "heat-pumps", "hot-water-tanks", "solar-thermal"]) {
+    assert.equal(await value("public._storefront_visible('baxi', $1)", [category]), false, category);
+  }
 
   await db.exec(`insert into public.products (legacy_id, sku, slug, title, short_title, model, brand_id, primary_category_id,
     amount, price_status, inventory_status, publication_status)
@@ -147,6 +150,15 @@ export async function run(db) {
     where parent.stable_id = 'irrigation' on conflict (stable_id) do nothing`);
   const fixtures = groups.flatMap(([brand, category, ids]) =>
     [...ids, "unreviewed-" + brand + "-" + category].map(id => ({ brand, category, id })));
+  // Exercise former BAXI grants with published, in-stock records, including spare parts and other flue kits.
+  const excludedBaxi = [
+    ["baxi-luna-duo-tec-mp-1-110", "gas-boilers"],
+    ["baxi-alya-fs", "heat-pumps"],
+    ["baxi-5663810", "boiler-fans"],
+    ["baxi-8435500", "heating-sensors-modules"],
+    ["baxi-ck01-71-mt7-00-02", "flue-systems"]
+  ];
+  for (const [id, category] of excludedBaxi) fixtures.push({ brand: "baxi", id, category });
   await db.query(`insert into public.products (legacy_id, sku, slug, title, short_title, model, brand_id,
       primary_category_id, amount, price_status, inventory_status, publication_status)
     select item.id, item.id, item.id, item.id, item.id, item.id, b.internal_id, c.internal_id,
@@ -159,7 +171,19 @@ export async function run(db) {
     from public.products where legacy_id = any($1::text[])`, [ids]);
   assert.equal(await value("(select count(*) from public.catalog_product_cards where legacy_id = any($1::text[]))", [ids]), ids.length);
   await db.exec("set role anon");
-  assert.equal((await value("public.get_catalog_bootstrap()")).totalProducts, updated.totalProducts + approved.length);
+  const released = await value("public.get_catalog_bootstrap()");
+  assert.equal(released.totalProducts, updated.totalProducts + approved.length);
+  assert.equal(released.brandCounts.baxi, 98);
+  const baxiPage = page => value("public.get_catalog_products(scope_brand => 'baxi', page_size => 96, page_number => $1)", [page]);
+  const first = await baxiPage(1), last = await baxiPage(2);
+  assert.equal(first.products.length, 96);
+  assert.equal(last.products.length, 2);
+  assert.deepEqual([...first.products, ...last.products].map(p => p.id).sort(), approved.filter(id => id.startsWith("baxi-")).sort());
+  for (const [id] of excludedBaxi) {
+    assert.equal(await value("public.get_catalog_product($1)", [id]), null, id);
+    assert.equal(await value("public.get_catalog_product_by_slug($1)", [id]), null, id);
+    await assert.rejects(order(id, "cash_on_pickup"), /недоступні/, id);
+  }
   for (const [brand, category, expected] of groups) {
     const page = await value("public.get_catalog_products(scope_brand => $1, scope_category => $2, page_size => 96)", [brand, category]);
     assert.deepEqual(page.products.map(p => p.id).sort(), [...expected].sort(), category);

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { LocalCatalogDataSource } from "../catalog/local-data-source.mjs";
 import { PublicVisibilityCatalogDataSource } from "../catalog/public-visibility-data-source.mjs";
-import { PUBLIC_BRAND_CATEGORY_SCOPES, PUBLIC_BRAND_IDS, PUBLIC_PRODUCT_IDS } from "../catalog/public-product-ids.mjs";
+import { PUBLIC_BRAND_CATEGORY_SCOPES, PUBLIC_BRAND_IDS, PUBLIC_PRODUCT_IDS, REVIEWED_1C_GROUPS } from "../catalog/public-product-ids.mjs";
 
 // Once the database enforces this exact selection, not even the first page should
 // enumerate the catalogue. A different policy must never take the fast path.
@@ -73,12 +73,17 @@ assert.deepEqual(calls, [96, 96, 3]);
 assert.deepEqual((await many.listProducts({ productIds: ["ID-194"] })).products.map(p => p.id), ["ID-194"]);
 
 const rehauIds = PUBLIC_PRODUCT_IDS.filter(id => id.startsWith("rehau-"));
-assert.equal(PUBLIC_PRODUCT_IDS.length, 181);
+assert.equal(PUBLIC_PRODUCT_IDS.length, 152);
 assert.equal(new Set(PUBLIC_PRODUCT_IDS).size, PUBLIC_PRODUCT_IDS.length);
 assert.equal(rehauIds.length, 24);
 assert.ok(rehauIds.every(id => /^rehau-[a-z0-9]+$/.test(id)));
 assert.deepEqual(PUBLIC_BRAND_IDS, ["ecosoft", "termojet"], "only the selected brands are public");
-assert.deepEqual(PUBLIC_BRAND_CATEGORY_SCOPES.map(scope => scope.brandId), ["altep", "baxi", "buderus", "feniks", "focus", "general-fittings", "grundfos", "hunter", "oxi", "rehau", "tech", "tekk", "tervix", "tweetop", "valrom", "wilo", "alfa-che", "bonomi", "hakan-plastik", "htk-technology", "profactor", "raftec", "rifeng", "sanha"]);
+assert.deepEqual(PUBLIC_BRAND_CATEGORY_SCOPES.map(scope => scope.brandId), ["altep", "buderus", "feniks", "focus", "general-fittings", "grundfos", "hunter", "oxi", "rehau", "tech", "tekk", "tervix", "tweetop", "valrom", "wilo", "alfa-che", "bonomi", "hakan-plastik", "htk-technology", "profactor", "raftec", "rifeng", "sanha"]);
+const baxiGroups = REVIEWED_1C_GROUPS.filter(([brand]) => brand === "baxi");
+const baxiIds = category => baxiGroups.filter(([, id]) => id === category).flatMap(([, , ids]) => ids);
+assert.equal(PUBLIC_PRODUCT_IDS.filter(id => id.startsWith("baxi-")).length, 98);
+assert.equal(baxiIds("gas-boilers").length, 23);
+assert.equal(baxiIds("flue-systems").length, 54);
 const publicCategoriesByBrand = new Map(PUBLIC_BRAND_CATEGORY_SCOPES.map(scope => [scope.brandId, scope.categoryIds]));
 for (const [brandId, required] of Object.entries({
   buderus: ["gas-boilers", "flue-systems", "pump-groups", "heating-sensors-modules", "pressure-tanks"],
@@ -107,7 +112,6 @@ for (const [brandId, excluded] of Object.entries({
   rifeng: ["shutoff-valves"],
   sanha: ["shutoff-valves"],
   bonomi: ["pipe-fittings"],
-  baxi: ["air-conditioners"],
   buderus: ["heating-controllers"],
   focus: ["misting-systems", "pellet-hoppers-augers", "heating-sensors-modules"],
   "general-fittings": ["pipe-installation-components"],
@@ -170,16 +174,30 @@ assert.deepEqual((await categoriesOpened.loadBootstrap()).brandCounts, { altep: 
 
 // Mixed visibility during a rollout must still exclude other products of the same brand and category.
 const installation = "pipe-installation-components";
+const baxiApproved = [
+  ["baxi-eco-4s-24-i", "gas-boilers"],
+  ["baxi-luna-duo-tec-mp-1-50", "gas-boilers"],
+  ["baxi-khg714059513", "flue-systems"],
+  ["baxi-710487302", "heating-sensors-modules"]
+];
+const baxiExcluded = [
+  ["baxi-luna-duo-tec-mp-1-110", "gas-boilers"],
+  ["baxi-ck01-71-mt7-00-02", "flue-systems"],
+  ["baxi-8435500", "heating-sensors-modules"],
+  ["baxi-alya-fs", "heat-pumps"]
+];
 const installationSnapshot = {
   ...snapshot,
   products: [
     ...[...rehauIds, "rehau-unreviewed"].map(id =>
       product(id, { brandId: "rehau", primaryCategoryId: installation, title: "Кронштейн REHAU" })),
     ...["focus-econet", "focus-unreviewed"].map(id =>
-      product(id, { brandId: "focus", primaryCategoryId: "heating-sensors-modules" }))
+      product(id, { brandId: "focus", primaryCategoryId: "heating-sensors-modules" })),
+    ...[...baxiApproved, ...baxiExcluded].map(([id, primaryCategoryId]) =>
+      product(id, { brandId: "baxi", primaryCategoryId }))
   ],
-  brands: ["rehau", "focus"].map(id => ({ id, name: id.toUpperCase(), visibility: "catalog" })),
-  categories: [installation, "heating-sensors-modules"].map(id =>
+  brands: ["rehau", "focus", "baxi"].map(id => ({ id, name: id.toUpperCase(), visibility: "catalog" })),
+  categories: [installation, "heating-sensors-modules", "gas-boilers", "flue-systems", "heat-pumps"].map(id =>
     ({ id, parentId: null, slug: id, status: "active", visibility: "catalog" }))
 };
 const selection = new PublicVisibilityCatalogDataSource({
@@ -196,5 +214,9 @@ assert.equal(await selection.getProductBySlug("rehau-unreviewed"), null);
 assert.deepEqual((await selection.listProducts({ scopeBrand: "focus" })).products.map(p => p.id), ["focus-econet"]);
 assert.equal((await selection.getProductBySlug("focus-econet")).product.id, "focus-econet");
 assert.equal(await selection.getProductBySlug("focus-unreviewed"), null);
+assert.deepEqual((await selection.listProducts({ scopeBrand: "baxi" })).products.map(p => p.id).sort(),
+  baxiApproved.map(([id]) => id).sort());
+assert.equal((await selection.search("BAXI")).totalProducts, baxiApproved.length);
+for (const [id] of baxiExcluded) assert.equal(await selection.getProductBySlug(id), null, id);
 
 console.log(JSON.stringify({ status: "ok", suite: "catalog-visibility-qa", publicBrands: PUBLIC_BRAND_IDS, scopedBrands: PUBLIC_BRAND_CATEGORY_SCOPES.map(scope => scope.brandId) }));

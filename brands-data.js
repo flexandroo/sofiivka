@@ -18,7 +18,7 @@ window.sofievkaBrands = Object.freeze([
     slug: "baxi",
     name: "BAXI",
     logo: "assets/brands/baxi.svg",
-    description: "Газові та конденсаційні котли, водонагрівальне обладнання й автоматика для систем опалення.",
+    description: "Газові котли BAXI та аксесуари до них — димоходи, датчики температури, термостати й модулі керування.",
     type: "catalog",
     featured: true,
     featuredOrder: 3
