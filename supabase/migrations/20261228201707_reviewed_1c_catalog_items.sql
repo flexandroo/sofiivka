@@ -23,7 +23,6 @@ declare
   scope jsonb := marker::jsonb;
   additions jsonb;
   listing_filter text;
-  order_filter text;
 begin
   if scope is null or jsonb_array_length(scope->0) <> 50
     or cardinality(string_to_array(bootstrap, marker)) <> 2
@@ -41,20 +40,29 @@ begin
     from articles group by ord, brand, category
   )
   select (select jsonb_agg(id order by ord,pos) from articles),
-    string_agg(format('(brand_id=%L and category_id=%L and legacy_id in (%s))',brand,category,ids),' or ' order by ord),
-    string_agg(format('(b.stable_id=%L and c.stable_id=%L and product.legacy_id in (%s))',brand,category,ids),' or ' order by ord)
-  into additions,listing_filter,order_filter from parts;
+    string_agg(format('(brand_id=%L and category_id=%L and legacy_id in (%s))',brand,category,ids),' or ' order by ord)
+  into additions,listing_filter from parts;
   scope := jsonb_set(scope, '{0}', (scope->0) || additions);
   if jsonb_array_length(scope->0) <> 181 or
     (select count(distinct value) from jsonb_array_elements_text(scope->0)) <> 181 then
     raise exception 'Duplicate or missing 1C identifiers';
   end if;
   execute replace(bootstrap, marker, scope::text);
-  execute replace(checkout, clause, format('(%s or %s)',clause,order_filter));
+  -- Keep the item list out of pg_index. A large literal predicate can exceed
+  -- PostgreSQL's per-row limit even on a small catalogue.
+  execute format($policy$
+    create function public._reviewed_1c_item(brand_id text, category_id text, legacy_id text)
+    returns boolean language sql immutable strict parallel safe set search_path = ''
+    as %L
+  $policy$, 'select ' || listing_filter);
+  revoke all on function public._reviewed_1c_item(text,text,text) from public,anon,authenticated;
+  grant execute on function public._reviewed_1c_item(text,text,text) to service_role;
+  execute replace(checkout, clause, format(
+    '(%s or public._reviewed_1c_item(b.stable_id,c.stable_id,product.legacy_id))',clause));
   execute format($view$
     create or replace view public._storefront_cards with (security_invoker = true) as
-    select * from public.catalog_product_cards where (%s) or (%s)
-  $view$,predicate,listing_filter);
+    select * from public.catalog_product_cards where (%s) or public._reviewed_1c_item(brand_id,category_id,legacy_id)
+  $view$,predicate);
 
   -- Keep the partial index aligned with the exact storefront predicate.
   predicate := rtrim(split_part(pg_get_viewdef('public._storefront_cards'::regclass, false), ' WHERE ', 2), ';');
