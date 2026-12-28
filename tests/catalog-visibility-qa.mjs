@@ -73,20 +73,25 @@ assert.deepEqual(calls, [96, 96, 3]);
 assert.deepEqual((await many.listProducts({ productIds: ["ID-194"] })).products.map(p => p.id), ["ID-194"]);
 
 const rehauIds = PUBLIC_PRODUCT_IDS.filter(id => id.startsWith("rehau-"));
-assert.equal(PUBLIC_PRODUCT_IDS.length, 152);
+const buderusIds = PUBLIC_PRODUCT_IDS.filter(id => id.startsWith("buderus-"));
+assert.equal(buderusIds.length, 169);
+assert.equal(PUBLIC_PRODUCT_IDS.length, 310);
 assert.equal(new Set(PUBLIC_PRODUCT_IDS).size, PUBLIC_PRODUCT_IDS.length);
 assert.equal(rehauIds.length, 24);
 assert.ok(rehauIds.every(id => /^rehau-[a-z0-9]+$/.test(id)));
 assert.deepEqual(PUBLIC_BRAND_IDS, ["ecosoft", "termojet"], "only the selected brands are public");
-assert.deepEqual(PUBLIC_BRAND_CATEGORY_SCOPES.map(scope => scope.brandId), ["altep", "buderus", "feniks", "focus", "general-fittings", "grundfos", "hunter", "oxi", "rehau", "tech", "tekk", "tervix", "tweetop", "valrom", "wilo", "alfa-che", "bonomi", "hakan-plastik", "htk-technology", "profactor", "raftec", "rifeng", "sanha"]);
-const baxiGroups = REVIEWED_1C_GROUPS.filter(([brand]) => brand === "baxi");
-const baxiIds = category => baxiGroups.filter(([, id]) => id === category).flatMap(([, , ids]) => ids);
+assert.deepEqual(PUBLIC_BRAND_CATEGORY_SCOPES.map(scope => scope.brandId), ["altep", "feniks", "focus", "general-fittings", "grundfos", "hunter", "oxi", "rehau", "tech", "tekk", "tervix", "tweetop", "valrom", "wilo", "alfa-che", "bonomi", "hakan-plastik", "htk-technology", "profactor", "raftec", "rifeng", "sanha"]);
+const reviewedIds = (brand, category) => REVIEWED_1C_GROUPS
+  .filter(([brandId, categoryId]) => brandId === brand && categoryId === category)
+  .flatMap(([, , ids]) => ids);
 assert.equal(PUBLIC_PRODUCT_IDS.filter(id => id.startsWith("baxi-")).length, 98);
-assert.equal(baxiIds("gas-boilers").length, 23);
-assert.equal(baxiIds("flue-systems").length, 54);
+assert.equal(reviewedIds("baxi", "gas-boilers").length, 23);
+assert.equal(reviewedIds("baxi", "flue-systems").length, 54);
+assert.equal(reviewedIds("buderus", "gas-boilers").length, 27);
+assert.equal(reviewedIds("buderus", "flue-systems").length, 45);
+assert.equal(reviewedIds("buderus", "solar-thermal").length, 17);
 const publicCategoriesByBrand = new Map(PUBLIC_BRAND_CATEGORY_SCOPES.map(scope => [scope.brandId, scope.categoryIds]));
 for (const [brandId, required] of Object.entries({
-  buderus: ["gas-boilers", "flue-systems", "pump-groups", "heating-sensors-modules", "pressure-tanks"],
   "general-fittings": ["pipe-fittings", "shutoff-valves"],
   hunter: ["irrigation-controllers", "irrigation-rotors", "irrigation-drip"],
   oxi: ["pellet-burners"],
@@ -112,7 +117,6 @@ for (const [brandId, excluded] of Object.entries({
   rifeng: ["shutoff-valves"],
   sanha: ["shutoff-valves"],
   bonomi: ["pipe-fittings"],
-  buderus: ["heating-controllers"],
   focus: ["misting-systems", "pellet-hoppers-augers", "heating-sensors-modules"],
   "general-fittings": ["pipe-installation-components"],
   hunter: ["irrigation-tools", "irrigation-installation"],
@@ -186,6 +190,27 @@ const baxiExcluded = [
   ["baxi-8435500", "heating-sensors-modules"],
   ["baxi-alya-fs", "heat-pumps"]
 ];
+const buderusApproved = [
+  ["buderus-7736902865", "gas-boilers"],
+  ["buderus-7738113110", "flue-systems"],
+  ["buderus-7736601159", "pump-groups"],
+  ["buderus-8718584072", "branded-heating-accessories"],
+  ["buderus-2201701001", "solar-thermal"],
+  ["buderus-logamatic-rc100", "heating-controllers"],
+  ["buderus-7747301952", "heating-controllers"]
+];
+const buderusExcluded = [
+  ["buderus-7736900106", "gas-boilers"],
+  ["buderus-7716050064", "flue-systems"],
+  ["buderus-7736700103", "pump-groups"],
+  ["buderus-7738504943", "electric-boilers"], // Bosch Tronic Heat
+  ["buderus-compress-3000-aw", "heat-pumps"],
+  ["buderus-logamatic-rc310", "heating-controllers"]
+];
+const selections = [
+  ["baxi", baxiApproved, baxiExcluded],
+  ["buderus", buderusApproved, buderusExcluded]
+];
 const installationSnapshot = {
   ...snapshot,
   products: [
@@ -193,11 +218,12 @@ const installationSnapshot = {
       product(id, { brandId: "rehau", primaryCategoryId: installation, title: "Кронштейн REHAU" })),
     ...["focus-econet", "focus-unreviewed"].map(id =>
       product(id, { brandId: "focus", primaryCategoryId: "heating-sensors-modules" })),
-    ...[...baxiApproved, ...baxiExcluded].map(([id, primaryCategoryId]) =>
-      product(id, { brandId: "baxi", primaryCategoryId }))
+    ...selections.flatMap(([brandId, approved, excluded]) => [...approved, ...excluded]
+      .map(([id, primaryCategoryId]) => product(id, { brandId, primaryCategoryId })))
   ],
-  brands: ["rehau", "focus", "baxi"].map(id => ({ id, name: id.toUpperCase(), visibility: "catalog" })),
-  categories: [installation, "heating-sensors-modules", "gas-boilers", "flue-systems", "heat-pumps"].map(id =>
+  brands: ["rehau", "focus", "baxi", "buderus"].map(id => ({ id, name: id.toUpperCase(), visibility: "catalog" })),
+  categories: [installation, "heating-sensors-modules", "gas-boilers", "flue-systems", "heat-pumps", "pump-groups",
+    "heating-controllers", "electric-boilers", "branded-heating-accessories", "solar-thermal"].map(id =>
     ({ id, parentId: null, slug: id, status: "active", visibility: "catalog" }))
 };
 const selection = new PublicVisibilityCatalogDataSource({
@@ -214,9 +240,14 @@ assert.equal(await selection.getProductBySlug("rehau-unreviewed"), null);
 assert.deepEqual((await selection.listProducts({ scopeBrand: "focus" })).products.map(p => p.id), ["focus-econet"]);
 assert.equal((await selection.getProductBySlug("focus-econet")).product.id, "focus-econet");
 assert.equal(await selection.getProductBySlug("focus-unreviewed"), null);
-assert.deepEqual((await selection.listProducts({ scopeBrand: "baxi" })).products.map(p => p.id).sort(),
-  baxiApproved.map(([id]) => id).sort());
-assert.equal((await selection.search("BAXI")).totalProducts, baxiApproved.length);
-for (const [id] of baxiExcluded) assert.equal(await selection.getProductBySlug(id), null, id);
+for (const [scopeBrand, approved, excluded] of selections) {
+  assert.deepEqual((await selection.listProducts({ scopeBrand })).products.map(p => p.id).sort(),
+    approved.map(([id]) => id).sort());
+  assert.equal((await selection.search(scopeBrand.toUpperCase())).totalProducts, approved.length);
+  for (const [id] of excluded) {
+    assert.equal(await selection.getProductById(id), null, id);
+    assert.equal(await selection.getProductBySlug(id), null, id);
+  }
+}
 
 console.log(JSON.stringify({ status: "ok", suite: "catalog-visibility-qa", publicBrands: PUBLIC_BRAND_IDS, scopedBrands: PUBLIC_BRAND_CATEGORY_SCOPES.map(scope => scope.brandId) }));
