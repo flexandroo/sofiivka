@@ -74,9 +74,9 @@ assert.deepEqual((await many.listProducts({ productIds: ["ID-194"] })).products.
 
 const rehauIds = PUBLIC_PRODUCT_IDS.filter(id => id.startsWith("rehau-"));
 const buderusIds = PUBLIC_PRODUCT_IDS.filter(id => id.startsWith("buderus-"));
-assert.equal(buderusIds.length, 169);
+assert.equal(buderusIds.length, 163);
 assert.equal(PUBLIC_PRODUCT_IDS.filter(id => id.startsWith("focus-")).length, 39);
-assert.equal(PUBLIC_PRODUCT_IDS.length, 340);
+assert.equal(PUBLIC_PRODUCT_IDS.length, 334);
 assert.equal(new Set(PUBLIC_PRODUCT_IDS).size, PUBLIC_PRODUCT_IDS.length);
 assert.equal(rehauIds.length, 24);
 assert.ok(rehauIds.every(id => /^rehau-[a-z0-9]+$/.test(id)));
@@ -89,7 +89,7 @@ assert.equal(PUBLIC_PRODUCT_IDS.filter(id => id.startsWith("baxi-")).length, 97)
 assert.equal(reviewedIds("baxi", "gas-boilers").length, 22);
 assert.equal(reviewedIds("baxi", "flue-systems").length, 54);
 assert.equal(reviewedIds("buderus", "gas-boilers").length, 27);
-assert.equal(reviewedIds("buderus", "flue-systems").length, 45);
+assert.equal(reviewedIds("buderus", "flue-systems").length, 44);
 assert.equal(reviewedIds("buderus", "solar-thermal").length, 17);
 assert.equal(reviewedIds("focus", "pellet-boilers").length, 21);
 assert.equal(reviewedIds("focus", "solid-fuel-boilers").length, 8);
@@ -201,10 +201,16 @@ const buderusApproved = [
   ["buderus-7736601159", "pump-groups"],
   ["buderus-8718584072", "branded-heating-accessories"],
   ["buderus-2201701001", "solar-thermal"],
-  ["buderus-logamatic-rc100", "heating-controllers"],
-  ["buderus-7747301952", "heating-controllers"]
+  ["buderus-7738110125", "heating-controllers"],
+  ["buderus-7747011956", "heating-controllers"]
 ];
 const buderusExcluded = [
+  ["buderus-7738110123", "heating-controllers"],
+  ["buderus-7738110139", "heating-controllers"],
+  ["buderus-logamatic-rc100", "heating-controllers"],
+  ["buderus-7747301952", "heating-controllers"],
+  ["buderus-7738113208", "flue-systems"],
+  ["buderus-roznimne-ziednannia", "branded-heating-accessories"],
   ["buderus-7736900106", "gas-boilers"],
   ["buderus-7716050064", "flue-systems"],
   ["buderus-7736700103", "pump-groups"],

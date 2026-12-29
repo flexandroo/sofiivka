@@ -125,10 +125,9 @@ export async function run(db) {
   // In each newly reviewed group, publish a sibling in the underlying catalogue
   // to catch accidental category-wide access in listings, details and checkout.
   const groups = [
-    ["buderus", "heating-controllers", ["buderus-7738110073", "buderus-7738110123", "buderus-7738110125",
-      "buderus-7738110139", "buderus-logamatic-rc100",
+    ["buderus", "heating-controllers", ["buderus-7738110073", "buderus-7738110125",
       "buderus-7736602036", "buderus-7736602047", "buderus-7738111127",
-      "buderus-7738111128", "buderus-7747011956", "buderus-7747301952"]],
+      "buderus-7738111128", "buderus-7747011956"]],
     ["focus", "pellet-hoppers-augers", ["focus-бпл0-4", "focus-бпл0-6", "focus-бпл1-0", "focus-бпл1-7",
       "focus-г2-бпл", "focus-рб", "focus-ш17-90"]],
     ["general-fittings", installation, ["general-fittings-ac0080h160000h"]],
@@ -159,6 +158,12 @@ export async function run(db) {
     ["baxi", "baxi-5663810", "boiler-fans"],
     ["baxi", "baxi-8435500", "heating-sensors-modules"],
     ["baxi", "baxi-ck01-71-mt7-00-02", "flue-systems"],
+    ["buderus", "buderus-7738110123", "heating-controllers"],
+    ["buderus", "buderus-7738110139", "heating-controllers"],
+    ["buderus", "buderus-logamatic-rc100", "heating-controllers"],
+    ["buderus", "buderus-7747301952", "heating-controllers"],
+    ["buderus", "buderus-7738113208", "flue-systems"],
+    ["buderus", "buderus-roznimne-ziednannia", "branded-heating-accessories"],
     ["buderus", "buderus-7736900106", "gas-boilers"],
     ["buderus", "buderus-7716050064", "flue-systems"],
     ["buderus", "buderus-7736700103", "pump-groups"],
@@ -185,7 +190,7 @@ export async function run(db) {
   await db.exec("set role anon");
   const released = await value("public.get_catalog_bootstrap()");
   assert.equal(released.totalProducts, updated.totalProducts + approved.length);
-  for (const [brand, count] of [["baxi", 97], ["buderus", 169], ["focus", 39]]) {
+  for (const [brand, count] of [["baxi", 97], ["buderus", 163], ["focus", 39]]) {
     assert.equal(released.brandCounts[brand], count);
     const listed = [];
     for (let offset = 0; offset < count; offset += 96) {

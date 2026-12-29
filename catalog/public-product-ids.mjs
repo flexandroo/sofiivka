@@ -55,7 +55,7 @@ export const REVIEWED_1C_GROUPS = Object.freeze([
   ["hunter", "irrigation-installation", [
     "hunter-606800", "hunter-458200",
   ]],
-  // Buderus, 28 Dec 2026. The 11 individual controller grants below remain in place.
+  // Buderus, reviewed 29 Dec 2026. Seven controllers are listed individually below.
   ["buderus", "heating-sensors-modules", [
     "buderus-0005991376", "buderus-0067900475", "buderus-7736602069", "buderus-7736602088",
     "buderus-7738111003", "buderus-8718598828", "buderus-8718598831", "buderus-8735100809",
@@ -64,7 +64,7 @@ export const REVIEWED_1C_GROUPS = Object.freeze([
   ["buderus", "branded-heating-accessories", [
     "buderus-0003868354", "buderus-0083013628", "buderus-0083013632", "buderus-8718542449",
     "buderus-0007115120", "buderus-007079414", "buderus-82000900", "buderus-8718584072",
-    "buderus-roznimne-ziednannia", "buderus-7739300331", "buderus-7738344954", "buderus-7738344968",
+    "buderus-7739300331", "buderus-7738344954", "buderus-7738344968",
     "buderus-7719000763", "buderus-8718584556", "buderus-7736701876", "buderus-7736701912",
   ]],
   ["buderus", "heat-accumulators", [
@@ -90,8 +90,7 @@ export const REVIEWED_1C_GROUPS = Object.freeze([
     "buderus-fc-s80-500", "buderus-fc-se80-45", "buderus-fc-se80-87", "buderus-fc-set110-b53",
     "buderus-fc-set60-c33x", "buderus-7738112697", "buderus-7738113095", "buderus-7738113099",
     "buderus-7738113100", "buderus-7738113106", "buderus-7738113142", "buderus-7738113201",
-    "buderus-7738113205", "buderus-7738113208", "buderus-7738113223", "buderus-7747215365",
-    "buderus-fc-s200-500",
+    "buderus-7738113205", "buderus-7738113223", "buderus-7747215365", "buderus-fc-s200-500",
   ]],
   ["buderus", "heating-valves", [
     "buderus-0085103220", "buderus-7735600273",
@@ -177,10 +176,7 @@ export const PUBLIC_PRODUCT_IDS = Object.freeze([
   "rehau-9rp4cb85tl74n86tpll32hmq98", // 12611531001
   "rehau-ief4pd8is4vcp75cv0t9jtdqbg", // 12686741001
   "buderus-7738110073", // 7738110073
-  "buderus-7738110123", // 7738110123
   "buderus-7738110125", // 7738110125
-  "buderus-7738110139", // 7738110139
-  "buderus-logamatic-rc100", // buderus-logamatic-rc100
   "focus-бпл0-4", // БПЛ0.4
   "focus-бпл0-6", // БПЛ0.6
   "focus-бпл1-0", // БПЛ1.0
@@ -202,7 +198,6 @@ export const PUBLIC_PRODUCT_IDS = Object.freeze([
   "buderus-7738111127",
   "buderus-7738111128",
   "buderus-7747011956",
-  "buderus-7747301952",
   ...REVIEWED_1C_GROUPS.flatMap(([, , ids]) => ids),
 ]);
 
